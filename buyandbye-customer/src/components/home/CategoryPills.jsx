@@ -44,10 +44,25 @@ export default function CategoryPills() {
 
   // Determine which parent category is currently active
   const activeParentKey = (() => {
-    if (selectedCategory === 'formal-shirts') return 'formal-shirts';
-    if (selectedCategory === 'casual-shirts') return 'casual-shirts';
-    if (selectedCategory === 'trousers' || String(selectedCategory).startsWith('pants-')) return 'trousers';
-    if (selectedCategory === 't-shirts' || String(selectedCategory).startsWith('tshirt-')) return 't-shirts';
+    if (selectedCategory === 'formal-shirts' || selectedCategory === 'shirt-formal-shirt') return 'formal-shirts';
+    if (selectedCategory === 'casual-shirts' || selectedCategory === 'shirt-casual-shirt') return 'casual-shirts';
+    if (
+      selectedCategory === 'trousers' ||
+      selectedCategory === 'pants' ||
+      selectedCategory === 'jeans' ||
+      selectedCategory === 'cotton' ||
+      String(selectedCategory).startsWith('pants-')
+    )
+      return 'trousers';
+    if (
+      selectedCategory === 't-shirts' ||
+      selectedCategory === 'tshirt' ||
+      selectedCategory === 'round-neck' ||
+      selectedCategory === 'polo' ||
+      selectedCategory === 'oversized' ||
+      String(selectedCategory).startsWith('tshirt-')
+    )
+      return 't-shirts';
     return null;
   })();
 
@@ -60,8 +75,18 @@ export default function CategoryPills() {
           const IconComponent = c.icon;
           const isActive =
             selectedCategory === c.id ||
-            (c.id === 'trousers' && String(selectedCategory).startsWith('pants-')) ||
-            (c.id === 't-shirts' && String(selectedCategory).startsWith('tshirt-'));
+            (c.id === 'formal-shirts' && selectedCategory === 'shirt-formal-shirt') ||
+            (c.id === 'casual-shirts' && selectedCategory === 'shirt-casual-shirt') ||
+            (c.id === 'trousers' &&
+              (selectedCategory === 'pants' ||
+                selectedCategory === 'jeans' ||
+                selectedCategory === 'cotton' ||
+                String(selectedCategory).startsWith('pants-'))) ||
+            (c.id === 't-shirts' &&
+              (selectedCategory === 'round-neck' ||
+                selectedCategory === 'polo' ||
+                selectedCategory === 'oversized' ||
+                String(selectedCategory).startsWith('tshirt-')));
 
           return (
             <button

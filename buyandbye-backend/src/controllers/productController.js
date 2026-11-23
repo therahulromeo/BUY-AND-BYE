@@ -1,6 +1,60 @@
 import { productStore } from '../data/dataStore.js';
+import { searchSimilarProducts } from '../services/aiEmbeddingService.js';
+import { getRecommendationsForProduct } from '../services/recommendationService.js';
 
 export const productController = {
+  /**
+   * Get complementary item recommendations for a product
+   * GET /api/products/:id/recommendations
+   */
+  async getRecommendations(req, res, next) {
+    try {
+      const { id } = req.params;
+      const { limit = 4 } = req.query;
+      const recommendations = await getRecommendationsForProduct(id, Number(limit) || 4);
+      return res.json({
+        success: true,
+        count: recommendations.length,
+        products: recommendations,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
+  /**
+   * AI-powered semantic similarity product search
+   * GET /api/products/ai/semantic-search?q=pink+cargo+shirt
+   */
+  async semanticSearch(req, res, next) {
+    try {
+      const { q = '', query = '', limit = 8, minScore = 0.3, category = '' } = req.query;
+      const searchTarget = q || query;
+
+      if (!searchTarget.trim()) {
+        return res.json({
+          success: true,
+          count: 0,
+          products: [],
+        });
+      }
+
+      const results = await searchSimilarProducts({
+        queryText: searchTarget,
+        limit: Number(limit) || 8,
+        minScore: parseFloat(minScore) || 0.3,
+        category,
+      });
+
+      return res.json({
+        success: true,
+        query: searchTarget,
+        count: results.length,
+        products: results,
+      });
+    } catch (error) {
+      next(error);
+    }
+  },
   /**
    * Get all products
    * GET /api/products

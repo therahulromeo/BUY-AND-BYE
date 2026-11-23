@@ -533,6 +533,29 @@ export function resolveCategoryAndType(data) {
     base,
     type,
     type_id,
+    category: base,
+    sub_category: type,
+    sub_category_id: type_id,
+  };
+}
+
+export function formatProductResponse(p) {
+  if (!p) return null;
+  const category = p.category || p.base || p.category_name || 'Shirt';
+  const sub_category = p.sub_category || p.type || p.shirt_type || 'Casual Shirt';
+  const color = p.color || (p.colors && p.colors[0]) || '';
+  return {
+    ...p,
+    category,
+    sub_category,
+    color,
+    // Backward compatibility mirrors for legacy frontend components:
+    base: category,
+    type: sub_category,
+    shirt_type: sub_category,
+    category_name: category,
+    parent_name: category,
+    colors: color ? [color] : [],
   };
 }
 
@@ -598,7 +621,8 @@ export const productStore = {
       const sortOption = {};
       sortOption[sortBy] = sortOrder === 'asc' ? 1 : -1;
 
-      return await Product.find(query).sort(sortOption).lean();
+      const docs = await Product.find(query).sort(sortOption).lean();
+      return docs.map(formatProductResponse);
     }
 
     let list = [...store.products];
@@ -672,14 +696,16 @@ export const productStore = {
       return sortOrder === 'asc' ? valA - valB : valB - valA;
     });
 
-    return list;
+    return list.map(formatProductResponse);
   },
 
   async findById(id) {
     if (isMongoConnected()) {
-      return await Product.findOne({ product_id: Number(id) }).lean();
+      const doc = await Product.findOne({ product_id: Number(id) }).lean();
+      return formatProductResponse(doc);
     }
-    return store.products.find((p) => Number(p.product_id) === Number(id)) || null;
+    const found = store.products.find((p) => Number(p.product_id) === Number(id)) || null;
+    return formatProductResponse(found);
   },
 
   async create(data) {
@@ -691,29 +717,31 @@ export const productStore = {
       const last = await Product.findOne().sort({ product_id: -1 }).lean();
       if (last && last.product_id) newId = last.product_id + 1;
 
+      const isPantsOrAccessory = resolved.base === 'Pants' || resolved.base === 'Accessories';
+      const cleanSleeve = isPantsOrAccessory
+        ? 'N/A'
+        : (data.sleeve_type || data.sleeves || 'Full Sleeve');
+
       const newProduct = await Product.create({
         product_id: newId,
         product_name: (data.product_name || '').trim(),
         sku: data.sku?.trim() || `BNB-PRD-${String(newId).padStart(3, '0')}`,
+        category: resolved.category,
+        sub_category: resolved.sub_category,
         category_id: resolved.category_id,
-        category_name: resolved.category_name,
-        parent_category_id: resolved.parent_category_id,
-        parent_name: resolved.parent_name,
-        base: resolved.base,
-        type: resolved.type,
-        type_id: resolved.type_id,
-        sleeve_type: data.sleeve_type || data.sleeves || 'Full Sleeve',
+        sub_category_id: resolved.sub_category_id,
+        sleeve_type: cleanSleeve,
         size: data.size || '',
         sizes: data.sizes || (data.size ? [data.size] : []),
         size_stock: data.size_stock || {},
+        color: data.color || (data.colors && data.colors[0]) || '',
         descriptions: data.descriptions || '',
         price: parseFloat(data.price) || 0.0,
         cost_price: parseFloat(data.cost_price) || 0.0,
         stock: initialStock,
         min_stock: parseInt(data.min_stock, 10) || 5,
         status: initialStock === 0 ? 'out_of_stock' : data.status || 'active',
-        shirt_type: resolved.type || data.shirt_type || data.sleeves || 'Full Sleeve',
-        sleeves: data.sleeve_type || data.sleeves || 'Full Sleeve',
+        sleeves: cleanSleeve,
         image:
           data.image ||
           'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80',
@@ -743,6 +771,11 @@ export const productStore = {
         ? Math.max(...store.products.map((p) => Number(p.product_id) || 0)) + 1
         : 1;
 
+    const isPantsOrAccessory = resolved.base === 'Pants' || resolved.base === 'Accessories';
+    const cleanSleeve = isPantsOrAccessory
+      ? 'N/A'
+      : (data.sleeve_type || data.sleeves || 'Full Sleeve');
+
     const newProduct = {
       product_id: newId,
       product_name: (data.product_name || '').trim(),
@@ -754,18 +787,20 @@ export const productStore = {
       base: resolved.base,
       type: resolved.type,
       type_id: resolved.type_id,
-      sleeve_type: data.sleeve_type || data.sleeves || 'Full Sleeve',
+      sleeve_type: cleanSleeve,
       size: data.size || '',
       sizes: data.sizes || (data.size ? [data.size] : []),
       size_stock: data.size_stock || {},
+      color: data.color || (data.colors && data.colors[0]) || '',
+      colors: data.colors || (data.color ? [data.color] : []),
       descriptions: data.descriptions || '',
       price: parseFloat(data.price) || 0.0,
       cost_price: parseFloat(data.cost_price) || 0.0,
       stock: initialStock,
       min_stock: parseInt(data.min_stock, 10) || 5,
       status: initialStock === 0 ? 'out_of_stock' : data.status || 'active',
-      shirt_type: resolved.type || data.shirt_type || data.sleeves || 'Full Sleeve',
-      sleeves: data.sleeve_type || data.sleeves || 'Full Sleeve',
+      shirt_type: resolved.type || data.shirt_type || 'Casual Shirt',
+      sleeves: cleanSleeve,
       image:
         data.image ||
         'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80',
@@ -813,29 +848,90 @@ export const productStore = {
 
       const updates = {
         ...data,
+        category: resolved.category,
+        sub_category: resolved.sub_category,
         category_id: resolved.category_id,
-        category_name: resolved.category_name,
-        parent_category_id: resolved.parent_category_id,
-        parent_name: resolved.parent_name,
-        base: resolved.base,
-        type: resolved.type,
-        type_id: resolved.type_id,
+        sub_category_id: resolved.sub_category_id,
         status: finalStatus,
         stock: isNaN(updatedStock) ? current.stock : updatedStock,
       };
 
-      if (data.shirt_type || resolved.type) {
-        updates.shirt_type = data.shirt_type || resolved.type;
-        updates.sleeves = data.sleeve_type || data.sleeves || updates.shirt_type;
-      }
+      const isPantsOrAccessory = resolved.base === 'Pants' || resolved.base === 'Accessories';
+      const cleanSleeve = isPantsOrAccessory
+        ? 'N/A'
+        : (data.sleeve_type || data.sleeves || current.sleeve_type || (current.sleeves && current.sleeves !== current.type ? current.sleeves : 'Full Sleeve'));
+
+      updates.sleeve_type = cleanSleeve;
+      updates.sleeves = cleanSleeve;
+
+      // Maintain single color string
+      const activeColor = data.color !== undefined ? data.color : (current.color || (data.colors && data.colors[0]) || (current.colors && current.colors[0]) || '');
+      updates.color = activeColor;
+
+      // Maintain nested AI containers in updates
+      updates.taxonomy = {
+        gender: 'Men',
+        category: resolved.category,
+        category_id: resolved.category_id,
+        sub_category: resolved.sub_category,
+        sub_category_id: resolved.sub_category_id,
+      };
+      updates.attributes = {
+        ...(current.attributes || {}),
+        color: activeColor,
+        sleeve_type: cleanSleeve,
+        fabric: data.fabric || (current.attributes && current.attributes.fabric) || current.fabric || '100% Cotton',
+        fit: data.fit || (current.attributes && current.attributes.fit) || current.fit || 'Regular Fit',
+        pattern: data.pattern || (current.attributes && current.attributes.pattern) || current.pattern || 'Solid',
+      };
+      updates.inventory = {
+        stock: isNaN(updatedStock) ? current.stock : updatedStock,
+        min_stock: data.min_stock !== undefined ? parseInt(data.min_stock, 10) || 0 : current.min_stock,
+        status: finalStatus,
+        sizes: data.sizes || current.sizes || [],
+        size_stock: data.size_stock || current.size_stock || {},
+      };
+      updates.pricing = {
+        price: data.price !== undefined ? parseFloat(data.price) || 0 : current.price,
+        cost_price: data.cost_price !== undefined ? parseFloat(data.cost_price) || 0 : current.cost_price,
+        currency: 'INR',
+      };
+      updates.media = {
+        primary_image: data.image || current.image || '',
+        gallery: [data.image || current.image || ''],
+      };
+      updates.ai_metadata = {
+        ...(current.ai_metadata || {}),
+        searchable_summary: [
+          updates.product_name || current.product_name,
+          'Men',
+          resolved.category,
+          resolved.sub_category,
+          activeColor && `Color: ${activeColor}`,
+          cleanSleeve !== 'N/A' && `Sleeve: ${cleanSleeve}`,
+        ].filter(Boolean).join(' | '),
+        embedding_version: 'v1.0',
+        embedding_updated_at: new Date(),
+      };
 
       const doc = await Product.findOneAndUpdate(
         { product_id: Number(id) },
-        { $set: updates },
+        { 
+          $set: updates,
+          $unset: {
+            colors: '',
+            'attributes.colors': '',
+            base: '',
+            type: '',
+            shirt_type: '',
+            parent_name: '',
+            category_name: '',
+          }
+        },
         { new: true }
       ).lean();
 
-      return doc;
+      return formatProductResponse(doc);
     }
 
     const idx = store.products.findIndex((p) => Number(p.product_id) === Number(id));
@@ -854,6 +950,11 @@ export const productStore = {
       finalStatus = 'active';
     }
 
+    const isPantsOrAccessoryLocal = resolved.base === 'Pants' || resolved.base === 'Accessories';
+    const cleanSleeveLocal = isPantsOrAccessoryLocal
+      ? 'N/A'
+      : (data.sleeve_type || data.sleeves || current.sleeve_type || (current.sleeves && current.sleeves !== current.type ? current.sleeves : 'Full Sleeve'));
+
     const updated = {
       ...current,
       ...data,
@@ -870,8 +971,11 @@ export const productStore = {
       stock: isNaN(updatedStock) ? current.stock : updatedStock,
       min_stock:
         data.min_stock !== undefined ? parseInt(data.min_stock, 10) || 0 : current.min_stock,
-      shirt_type: data.shirt_type || data.sleeves || resolved.type || current.shirt_type || 'Full Sleeve',
-      sleeves: data.sleeve_type || data.sleeves || current.sleeves || 'Full Sleeve',
+      shirt_type: data.shirt_type || resolved.type || current.shirt_type || 'Casual Shirt',
+      sleeve_type: cleanSleeveLocal,
+      sleeves: cleanSleeveLocal,
+      color: data.color !== undefined ? data.color : (current.color || ''),
+      colors: data.colors !== undefined ? data.colors : (current.colors || (current.color ? [current.color] : [])),
       status: finalStatus,
     };
 

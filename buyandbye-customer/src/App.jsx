@@ -20,6 +20,7 @@ import OrderSuccessModal from './components/checkout/OrderSuccessModal';
 import OrderHistoryPage from './components/orders/OrderHistoryPage';
 import CustomerProfileModal from './components/profile/CustomerProfileModal';
 import ProductDetailPage from './components/shop/ProductDetailPage';
+import AIStylistPage from './components/shop/AIStylistPage';
 
 class ErrorBoundary extends React.Component {
   constructor(props) {
@@ -81,22 +82,14 @@ function MainStore() {
     setSelectedProduct,
     selectedCategory,
     setSelectedCategory,
+    aiStylistOpen,
+    setAiStylistOpen,
   } = useStore();
 
   const [placedOrder, setPlacedOrder] = useState(null);
   const [mobileFilterOpen, setMobileFilterOpen] = useState(false);
 
-  // If customer is viewing the Order History Page
-  if (orderHistoryPageOpen) {
-    return (
-      <div className="store-app-wrapper">
-        <OrderHistoryPage onBack={() => setOrderHistoryPageOpen(false)} />
-        <CustomerProfileModal />
-      </div>
-    );
-  }
-
-  // If customer is in checkout, display the dedicated Customer Details & Tracking page
+  // 1. If customer is in checkout, display the dedicated Customer Details & Tracking page
   if (checkoutOpen) {
     return (
       <div className="store-app-wrapper">
@@ -113,13 +106,24 @@ function MainStore() {
     );
   }
 
-  // If customer is viewing a dedicated Product Details Page
+  // 2. If customer is viewing the Order History Page
+  if (orderHistoryPageOpen) {
+    return (
+      <div className="store-app-wrapper">
+        <OrderHistoryPage onBack={() => setOrderHistoryPageOpen(false)} />
+        <CustomerProfileModal />
+      </div>
+    );
+  }
+
+  // 3. If customer is viewing a dedicated Product Details Page
   if (selectedProduct) {
     return (
       <div className="store-app-wrapper">
         <AnnouncementBar />
         <Navbar />
         <ProductDetailPage
+          key={selectedProduct.product_id}
           product={selectedProduct}
           onBack={() => setSelectedProduct(null)}
         />
@@ -129,8 +133,23 @@ function MainStore() {
         <ProductQuickViewModal />
         <SizeGuideModal />
         <CustomerProfileModal />
-        <CustomerProfileModal />
         <OrderSuccessModal order={placedOrder} onClose={() => setPlacedOrder(null)} />
+      </div>
+    );
+  }
+
+  // 4. If customer is viewing the AI Stylist Studio
+  if (aiStylistOpen) {
+    return (
+      <div className="store-app-wrapper" style={{ height: '100vh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <AnnouncementBar />
+        <Navbar />
+        <AIStylistPage onBack={() => setAiStylistOpen(false)} />
+        <QuickCartDrawer />
+        <WishlistDrawer />
+        <ProductQuickViewModal />
+        <SizeGuideModal />
+        <CustomerProfileModal />
       </div>
     );
   }

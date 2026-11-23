@@ -20,6 +20,8 @@ export default function QuickCartDrawer() {
     applyCoupon,
     removeCoupon,
     setCheckoutOpen,
+    setAiStylistOpen,
+    setSelectedProduct,
   } = useStore();
 
   const [couponCode, setCouponCode] = useState('');
@@ -39,6 +41,8 @@ export default function QuickCartDrawer() {
 
   const handleProceedCheckout = () => {
     setCartOpen(false);
+    if (setAiStylistOpen) setAiStylistOpen(false);
+    if (setSelectedProduct) setSelectedProduct(null);
     setCheckoutOpen(true);
   };
 

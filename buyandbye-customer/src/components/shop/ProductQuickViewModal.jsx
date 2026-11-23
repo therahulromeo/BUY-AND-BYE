@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { X, Star, Heart, ShoppingBag, Zap, ShieldCheck, Truck, RotateCcw, Ruler } from 'lucide-react';
 import '../../styles/cart.css';
@@ -15,35 +15,116 @@ export default function ProductQuickViewModal() {
     setSizeGuideOpen,
   } = useStore();
 
-  const [selectedSize, setSelectedSize] = useState('L');
+  const product = quickViewProduct;
+
+  // Safe image list
+  const images = useMemo(() => {
+    if (!product) return [];
+    if (Array.isArray(product.images) && product.images.length > 0) {
+      return product.images.filter(Boolean);
+    }
+    if (product.image) {
+      return [product.image];
+    }
+    if (product.media?.primary_image) {
+      return [product.media.primary_image];
+    }
+    return ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80'];
+  }, [product]);
+
+  // Safe sizes list
+  const sizes = useMemo(() => {
+    if (!product) return [];
+    let rawSizes = [];
+    if (Array.isArray(product.sizes) && product.sizes.length > 0) {
+      rawSizes = product.sizes;
+    } else if (typeof product.sizes === 'string' && product.sizes.trim()) {
+      rawSizes = product.sizes.split(/\s+/).filter(Boolean);
+    } else if (product.size) {
+      rawSizes = [String(product.size)];
+    } else if (
+      String(product.sub_category || product.type || '').toLowerCase().includes('watch') ||
+      String(product.category || product.base || '').toLowerCase().includes('watch')
+    ) {
+      return [];
+    } else if (
+      String(product.category || product.base || '').toLowerCase().includes('pant') ||
+      String(product.sub_category || product.type || '').toLowerCase().includes('pant') ||
+      String(product.sub_category || product.type || '').toLowerCase().includes('jean')
+    ) {
+      rawSizes = ['30', '32', '34', '36', '38', '40', '42'];
+    } else {
+      rawSizes = ['S', 'M', 'L', 'XL', 'XXL'];
+    }
+
+    return rawSizes.filter((s) => {
+      if (product.size_stock && typeof product.size_stock === 'object' && product.size_stock[s] !== undefined) {
+        return Number(product.size_stock[s]) > 0;
+      }
+      return true;
+    });
+  }, [product]);
+
+  // Safe colors list
+  const colors = useMemo(() => {
+    if (!product) return ['Standard'];
+    if (Array.isArray(product.colors) && product.colors.length > 0) {
+      return product.colors;
+    }
+    if (typeof product.colors === 'string' && product.colors.trim()) {
+      return product.colors.split(',').map((c) => c.trim()).filter(Boolean);
+    }
+    if (product.color) {
+      return [String(product.color)];
+    }
+    return ['Standard'];
+  }, [product]);
+
+  const [selectedSize, setSelectedSize] = useState('');
   const [selectedColor, setSelectedColor] = useState('');
   const [quantity, setQuantity] = useState(1);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
 
+  // Sync state when opened product changes
+  useEffect(() => {
+    if (product) {
+      setQuantity(1);
+      setActiveImageIdx(0);
+      setSelectedSize(sizes[0] || 'L');
+      setSelectedColor(colors[0] || 'Standard');
+    }
+  }, [product?.product_id, sizes, colors]);
+
   if (!quickViewProduct) return null;
 
-  const product = quickViewProduct;
-  const activeSizes = (product.sizes || (product.size ? [product.size] : [])).filter((s) => {
-    if (product.size_stock && product.size_stock[s] !== undefined) {
-      return Number(product.size_stock[s]) > 0;
-    }
-    return true;
-  });
-  const sizes = activeSizes;
-  const colors = product.colors || ['Standard Navy', 'White'];
-  const currentColor = selectedColor || colors[0];
-  const images = product.images && product.images.length > 0 ? product.images : [product.image];
+  const currentSize = selectedSize || sizes[0] || 'L';
+  const currentColor = selectedColor || colors[0] || 'Standard';
+
+  const isFavorited = Boolean(
+    product &&
+    isInWishlist &&
+    (isInWishlist(product.product_id) || isInWishlist(Number(product.product_id)))
+  );
+
+  const price = Math.round(Number(product.price) || 0);
+  const originalPrice = product.original_price ? Math.round(Number(product.original_price)) : null;
 
   const handleAddToCart = () => {
-    addToCart(product, quantity, selectedSize, currentColor);
+    addToCart(product, quantity, currentSize, currentColor);
     setQuickViewProduct(null);
     setCartOpen(true);
   };
 
   const handleBuyNow = () => {
-    addToCart(product, quantity, selectedSize, currentColor);
+    addToCart(product, quantity, currentSize, currentColor);
     setQuickViewProduct(null);
     setCheckoutOpen(true);
+  };
+
+  const handleToggleWishlist = () => {
+    if (toggleWishlist && product) {
+      toggleWishlist(product);
+    }
   };
 
   return (
@@ -51,10 +132,14 @@ export default function ProductQuickViewModal() {
       <div className="modal-card modal-card-wide" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <span className="badge badge-blue">
-            {product.base || product.category_name || 'Shirt'}
-            {product.type ? ` ➔ ${product.type}` : ''}
+            {product.category || product.base || product.category_name || 'Apparel'}
+            {product.sub_category || product.type ? ` ➔ ${product.sub_category || product.type}` : ''}
           </span>
-          <button className="drawer-close-btn" onClick={() => setQuickViewProduct(null)}>
+          <button
+            className="drawer-close-btn"
+            onClick={() => setQuickViewProduct(null)}
+            aria-label="Close modal"
+          >
             <X size={18} />
           </button>
         </div>
@@ -73,14 +158,18 @@ export default function ProductQuickViewModal() {
               }}
             >
               <img
-                src={images[activeImageIdx] || product.image}
+                src={images[activeImageIdx] || images[0] || product.image}
                 alt={product.product_name}
                 style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                onError={(e) => {
+                  e.currentTarget.src =
+                    'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80';
+                }}
               />
             </div>
 
             {images.length > 1 && (
-              <div style={{ display: 'flex', gap: '0.75rem' }}>
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                 {images.map((img, idx) => (
                   <div
                     key={idx}
@@ -94,7 +183,15 @@ export default function ProductQuickViewModal() {
                       border: idx === activeImageIdx ? '2px solid var(--primary-500)' : '1px solid var(--border-light)',
                     }}
                   >
-                    <img src={img} alt="Thumbnail" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                    <img
+                      src={img}
+                      alt="Thumbnail"
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      onError={(e) => {
+                        e.currentTarget.src =
+                          'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80';
+                      }}
+                    />
                   </div>
                 ))}
               </div>
@@ -104,10 +201,12 @@ export default function ProductQuickViewModal() {
           {/* Right: Details & Buying Controls */}
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.25rem' }}>
-              <span style={{ fontSize: '0.8rem', color: 'var(--dark-500)', fontWeight: 600 }}>SKU: {product.sku}</span>
-              {(product.shirt_type || product.sleeves) && (
+              <span style={{ fontSize: '0.8rem', color: 'var(--dark-500)', fontWeight: 600 }}>
+                SKU: {product.sku || `BNB-${product.product_id}`}
+              </span>
+              {(product.sub_category || product.shirt_type || product.category) && (
                 <span className="badge badge-primary" style={{ fontSize: '0.7rem', padding: '2px 8px', borderRadius: '4px' }}>
-                  {product.shirt_type || product.sleeves}
+                  {product.sub_category || product.shirt_type || product.category}
                 </span>
               )}
             </div>
@@ -134,11 +233,11 @@ export default function ProductQuickViewModal() {
             {/* Price Row */}
             <div style={{ display: 'flex', alignItems: 'baseline', gap: '0.75rem', marginBottom: '1.5rem', paddingBottom: '1rem', borderBottom: '1px solid var(--border-subtle)' }}>
               <span style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', fontWeight: 800, color: 'var(--dark-950)' }}>
-                ₹{Math.round(product.price)}
+                ₹{price}
               </span>
-              {product.original_price && (
+              {originalPrice && (
                 <span style={{ textDecoration: 'line-through', color: 'var(--dark-400)', fontSize: '1.1rem' }}>
-                  ₹{Math.round(product.original_price)}
+                  ₹{originalPrice}
                 </span>
               )}
               <span className="badge badge-success">Inclusive of all taxes</span>
@@ -149,41 +248,45 @@ export default function ProductQuickViewModal() {
               <div style={{ marginBottom: '1.25rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
                   <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--dark-900)' }}>
-                    Select Size: <strong>{selectedSize || sizes[0]}</strong>
-                    {product.size_stock && product.size_stock[selectedSize || sizes[0]] !== undefined && (
+                    Select Size: <strong>{currentSize}</strong>
+                    {product.size_stock && typeof product.size_stock === 'object' && product.size_stock[currentSize] !== undefined && (
                       <span style={{ marginLeft: '6px', fontSize: '0.75rem', color: '#16a34a', fontWeight: 600 }}>
-                        ({product.size_stock[selectedSize || sizes[0]]} in stock)
+                        ({product.size_stock[currentSize]} in stock)
                       </span>
                     )}
                   </span>
                   <button
-                    onClick={() => setSizeGuideOpen(true)}
-                    style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--primary-600)', cursor: 'pointer' }}
+                    onClick={() => setSizeGuideOpen && setSizeGuideOpen(true)}
+                    style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', fontWeight: 700, color: 'var(--primary-600)', background: 'none', border: 'none', cursor: 'pointer' }}
                   >
                     <Ruler size={13} /> Size Guide
                   </button>
                 </div>
 
                 <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-                  {sizes.map((s) => (
-                    <button
-                      key={s}
-                      onClick={() => setSelectedSize(s)}
-                      style={{
-                        padding: '0.5rem 1rem',
-                        borderRadius: '8px',
-                        border: s === (selectedSize || sizes[0]) ? '2px solid var(--primary-500)' : '1.5px solid var(--border-light)',
-                        background: s === (selectedSize || sizes[0]) ? 'var(--primary-50)' : '#FFFFFF',
-                        color: s === (selectedSize || sizes[0]) ? 'var(--primary-600)' : 'var(--dark-800)',
-                        fontWeight: 700,
-                        fontSize: '0.9rem',
-                        cursor: 'pointer',
-                        transition: 'all 0.15s ease',
-                      }}
-                    >
-                      {s}
-                    </button>
-                  ))}
+                  {sizes.map((s) => {
+                    const isSelected = s === currentSize;
+                    return (
+                      <button
+                        key={s}
+                        type="button"
+                        onClick={() => setSelectedSize(s)}
+                        style={{
+                          padding: '0.5rem 1rem',
+                          borderRadius: '8px',
+                          border: isSelected ? '2px solid var(--primary-500)' : '1.5px solid var(--border-light)',
+                          background: isSelected ? 'var(--primary-50)' : '#FFFFFF',
+                          color: isSelected ? 'var(--primary-600)' : 'var(--dark-800)',
+                          fontWeight: 700,
+                          fontSize: '0.9rem',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        {s}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -192,11 +295,19 @@ export default function ProductQuickViewModal() {
             <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginBottom: '1.75rem' }}>
               <span style={{ fontSize: '0.875rem', fontWeight: 700, color: 'var(--dark-900)' }}>Quantity:</span>
               <div className="cart-item-stepper" style={{ margin: 0 }}>
-                <button className="stepper-btn" onClick={() => setQuantity(Math.max(1, quantity - 1))}>
+                <button
+                  type="button"
+                  className="stepper-btn"
+                  onClick={() => setQuantity(Math.max(1, quantity - 1))}
+                >
                   -
                 </button>
                 <span className="stepper-val">{quantity}</span>
-                <button className="stepper-btn" onClick={() => setQuantity(quantity + 1)}>
+                <button
+                  type="button"
+                  className="stepper-btn"
+                  onClick={() => setQuantity(quantity + 1)}
+                >
                   +
                 </button>
               </div>
@@ -208,6 +319,7 @@ export default function ProductQuickViewModal() {
             {/* CTAs: Add to Cart & Buy Now */}
             <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1.5rem', flexWrap: 'wrap' }}>
               <button
+                type="button"
                 className="btn btn-primary btn-lg"
                 style={{ flex: 1 }}
                 onClick={handleAddToCart}
@@ -215,6 +327,7 @@ export default function ProductQuickViewModal() {
                 <ShoppingBag size={18} /> Add to Bag
               </button>
               <button
+                type="button"
                 className="btn btn-yellow btn-lg"
                 style={{ flex: 1 }}
                 onClick={handleBuyNow}
@@ -222,8 +335,9 @@ export default function ProductQuickViewModal() {
                 <Zap size={18} /> Buy Now
               </button>
               <button
+                type="button"
                 className={`btn btn-outline btn-icon ${isFavorited ? 'active' : ''}`}
-                onClick={() => toggleWishlist(product)}
+                onClick={handleToggleWishlist}
                 style={{ width: '48px', height: '48px', color: isFavorited ? '#EF4444' : 'inherit' }}
                 title="Save to Wishlist"
               >

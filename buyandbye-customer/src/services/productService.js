@@ -12,24 +12,112 @@ export const productService = {
         const rawProducts = res.data.products || res.data;
         if (Array.isArray(rawProducts)) {
           return rawProducts.map((p) => {
+            const normBase = (p.base || p.category || p.category_name || '').toLowerCase().trim();
+            let parentId = Number(p.parent_category_id || p.category_id);
+            let baseName = 'Shirt';
+
+            if (normBase.includes('t-shirt') || normBase.includes('tshirt') || normBase === 'polo' || parentId === 2) {
+              parentId = 2;
+              baseName = 'T-Shirts';
+            } else if (normBase.includes('pant') || normBase.includes('trouser') || parentId === 3) {
+              parentId = 3;
+              baseName = 'Pants';
+            } else if (normBase.includes('accessor') || normBase.includes('accesor') || parentId === 4) {
+              parentId = 4;
+              baseName = 'Accessories';
+            } else {
+              parentId = 1;
+              baseName = 'Shirt';
+            }
+
+            const subNorm = (p.sub_category || p.type || p.shirt_type || '').toLowerCase().trim();
+            const nameNorm = (p.product_name || '').toLowerCase().trim();
+            let typeId =
+              p.type_id !== undefined && p.type_id !== null
+                ? Number(p.type_id)
+                : p.sub_category_id !== undefined && p.sub_category_id !== null
+                ? Number(p.sub_category_id)
+                : null;
+            let typeName = p.type || p.sub_category || '';
+
+            if (parentId === 1) {
+              if (subNorm.includes('formal') || (!subNorm && nameNorm.includes('formal')) || typeId === 1) {
+                typeId = 1;
+                typeName = 'Formal Shirt';
+              } else if (subNorm.includes('casual') || (!subNorm && nameNorm.includes('casual')) || typeId === 2) {
+                typeId = 2;
+                typeName = 'Casual Shirt';
+              } else {
+                typeId = 3;
+                typeName = typeName || 'Other';
+              }
+            } else if (parentId === 2) {
+              if (subNorm.includes('round') || (!subNorm && nameNorm.includes('round')) || typeId === 1) {
+                typeId = 1;
+                typeName = 'Round Neck';
+              } else if (subNorm.includes('polo') || (!subNorm && nameNorm.includes('polo')) || typeId === 2) {
+                typeId = 2;
+                typeName = 'Polo';
+              } else if (subNorm.includes('oversized') || (!subNorm && nameNorm.includes('oversized')) || typeId === 3) {
+                typeId = 3;
+                typeName = 'Oversized';
+              } else {
+                typeId = 4;
+                typeName = typeName || 'Other';
+              }
+            } else if (parentId === 3) {
+              if (
+                nameNorm.includes('cargo') ||
+                nameNorm.includes('track') ||
+                nameNorm.includes('jogger') ||
+                subNorm.includes('other') ||
+                typeId === 3
+              ) {
+                typeId = 3;
+                typeName = 'Other';
+              } else if (subNorm.includes('jeans') || subNorm.includes('jean') || nameNorm.includes('jean') || typeId === 1) {
+                typeId = 1;
+                typeName = 'Jeans';
+              } else if (subNorm.includes('cotton') || subNorm.includes('chino') || nameNorm.includes('cotton') || typeId === 2) {
+                typeId = 2;
+                typeName = 'Cotton';
+              } else {
+                typeId = 3;
+                typeName = typeName || 'Other';
+              }
+            } else if (parentId === 4) {
+              if (subNorm.includes('watch') || nameNorm.includes('watch') || typeId === 1) {
+                typeId = 1;
+                typeName = 'Watches';
+              } else if (
+                subNorm.includes('shoe') ||
+                subNorm.includes('sneaker') ||
+                nameNorm.includes('shoe') ||
+                nameNorm.includes('sneaker') ||
+                typeId === 2
+              ) {
+                typeId = 2;
+                typeName = 'Shoes';
+              } else {
+                typeId = 3;
+                typeName = typeName || 'Other';
+              }
+            }
+
             return {
               product_id: p.product_id,
               product_name: p.product_name,
               sku: p.sku || `BNB-PRD-${p.product_id}`,
-              category_id: p.category_id,
-              parent_category_id: p.parent_category_id !== undefined ? p.parent_category_id : p.category_id,
-              parent_name: p.parent_name || p.base || 'Shirt',
-              base: p.base || (p.category_name?.toLowerCase().includes('shirt') ? 'Shirt' : p.category_name),
-              type: p.type || p.shirt_type || '',
-              type_id:
-                p.type_id !== undefined
-                  ? Number(p.type_id)
-                  : p.type?.toLowerCase().includes('formal')
-                  ? 1
-                  : p.type?.toLowerCase().includes('casual')
-                  ? 2
-                  : 1,
-              category_name: p.category_name || p.base || 'Shirt',
+              category_id: parentId,
+              parent_category_id: parentId,
+              parent_name: baseName,
+              base: baseName,
+              category: baseName,
+              category_name: baseName,
+              sub_category: typeName,
+              sub_category_id: typeId,
+              type: typeName,
+              type_id: typeId,
               descriptions: p.descriptions || '',
               price: parseFloat(p.price) || 0,
               original_price: parseFloat(p.original_price) || (parseFloat(p.price) || 0) * 1.35,
@@ -49,11 +137,11 @@ export const productService = {
                   );
                 }
                 if (p.size) return [p.size];
-                if ((p.base === 'Accessories' || p.base === 'Accesorries') && p.type === 'Watches') return [];
-                if (p.base === 'Pants' || p.category_name?.toLowerCase().includes('pant')) {
+                if (baseName === 'Accessories' && typeName === 'Watches') return [];
+                if (baseName === 'Pants') {
                   return ['32', '34', '36', '38', '40', '42'];
                 }
-                if ((p.base === 'Accessories' || p.base === 'Accesorries') && p.type === 'Shoes') {
+                if (baseName === 'Accessories' && typeName === 'Shoes') {
                   return ['8', '9', '10'];
                 }
                 return ['S', 'M', 'L', 'XL', 'XXL'];

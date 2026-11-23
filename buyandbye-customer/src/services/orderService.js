@@ -148,6 +148,7 @@ export const orderService = {
   async findAccountByQuery(query) {
     const cleanQuery = (query || '').trim().toLowerCase();
     if (!cleanQuery) return null;
+
     const digitsOnly = cleanQuery.replace(/\D/g, '').slice(-10);
 
     // 1. Check local storage orders
@@ -309,7 +310,7 @@ export const orderService = {
       const orderIdMatch = o.order_id?.toLowerCase() === cleanQuery;
       const emailMatch = o.customer?.email?.toLowerCase() === cleanQuery;
       const trackingMatch = o.tracking_number?.toLowerCase() === cleanQuery;
-      
+
       const custPhone = (o.customer?.phone || '').replace(/\D/g, '');
       const phoneMatch = digitsOnly.length >= 8 && custPhone.includes(digitsOnly);
 
@@ -339,3 +340,5 @@ export const orderService = {
     return null;
   },
 };
+
+export default orderService;

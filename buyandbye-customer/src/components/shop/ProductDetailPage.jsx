@@ -1,6 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
+import { aiService } from '../../services/aiService';
+import { getCompleteLook } from '../../services/styleMatching';
 import {
   ArrowLeft,
   Star,
@@ -31,7 +33,19 @@ export default function ProductDetailPage({ product, onBack }) {
     setCheckoutOpen,
     setSizeGuideOpen,
     products,
+    setSelectedProduct,
+    openProductDetailPage,
   } = useStore();
+
+  const handleOpenProduct = (targetProd) => {
+    if (!targetProd) return;
+    if (openProductDetailPage) {
+      openProductDetailPage(targetProd);
+    } else if (setSelectedProduct) {
+      setSelectedProduct(targetProd);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const { showToast } = useToast();
 
@@ -75,6 +89,13 @@ export default function ProductDetailPage({ product, onBack }) {
   })();
 
   const [selectedSize, setSelectedSize] = useState(activeSizes[0] || 'L');
+  const availableColors =
+    Array.isArray(product.colors) && product.colors.length > 0
+      ? product.colors
+      : product.color
+      ? [product.color]
+      : [];
+  const [selectedColor, setSelectedColor] = useState(availableColors[0] || '');
   const [quantity, setQuantity] = useState(1);
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [pincode, setPincode] = useState('');
@@ -86,6 +107,12 @@ export default function ProductDetailPage({ product, onBack }) {
       setSelectedSize(activeSizes[0]);
     }
   }, [product.product_id, activeSizes.join(',')]);
+
+  useEffect(() => {
+    if (availableColors.length > 0 && (!selectedColor || !availableColors.includes(selectedColor))) {
+      setSelectedColor(availableColors[0]);
+    }
+  }, [product.product_id, availableColors.join(',')]);
 
   const discountPercent = product.original_price
     ? Math.round(((product.original_price - product.price) / product.original_price) * 100)
@@ -105,14 +132,14 @@ export default function ProductDetailPage({ product, onBack }) {
 
   const handleAddToCart = () => {
     const sizeToUse = activeSizes.length > 0 ? selectedSize : '';
-    addToCart(product, quantity, sizeToUse);
+    addToCart(product, quantity, sizeToUse, selectedColor);
     setCartOpen(true);
-    showToast(`Added ${quantity}x ${product.product_name} (${sizeToUse ? `Size ${sizeToUse}` : 'Standard'}) to cart!`, 'success');
+    showToast(`Added ${quantity}x ${product.product_name} (${sizeToUse ? `Size ${sizeToUse}` : 'Standard'}${selectedColor ? ` • ${selectedColor}` : ''}) to cart!`, 'success');
   };
 
   const handleBuyNow = () => {
     const sizeToUse = activeSizes.length > 0 ? selectedSize : '';
-    addToCart(product, quantity, sizeToUse);
+    addToCart(product, quantity, sizeToUse, selectedColor);
     setCheckoutOpen(true);
   };
 
@@ -126,10 +153,49 @@ export default function ProductDetailPage({ product, onBack }) {
     }
   };
 
-  // Related products (from same category or general catalog)
-  const relatedProducts = (products || [])
-    .filter((p) => p.product_id !== product.product_id)
-    .slice(0, 4);
+  // Complete Your Look matching products (AI Stylist cross-category logic)
+  const completeLookItems = useMemo(() => {
+    return getCompleteLook(product, products || []);
+  }, [product?.product_id, products]);
+
+  const lookTotalPrice = useMemo(() => {
+    const sum = completeLookItems.reduce(
+      (acc, item) => acc + (parseFloat(item.product.price) || 0),
+      0
+    );
+    return Math.round(sum);
+  }, [completeLookItems]);
+
+  const handleAddEntireLook = () => {
+    let count = 0;
+    completeLookItems.forEach((item) => {
+      const p = item.product;
+      const defaultSize = p.sizes && p.sizes.length > 0 ? p.sizes[0] : p.size || '';
+      const defaultColor = p.colors && p.colors.length > 0 ? p.colors[0] : p.color || '';
+      addToCart(p, 1, defaultSize, defaultColor);
+      count++;
+    });
+    setCartOpen(true);
+    showToast(`Added ${count} matching items to your cart to complete your look!`, 'success');
+  };
+
+  // You May Also Like (catalog favorites from same category without duplicating Complete Look)
+  const relatedProducts = useMemo(() => {
+    const excludeIds = new Set([
+      product.product_id,
+      ...completeLookItems.map((item) => item.product.product_id),
+    ]);
+    const sameCat = (products || []).filter(
+      (p) => !excludeIds.has(p.product_id) && p.category_id === product.category_id
+    );
+    if (sameCat.length >= 4) {
+      return sameCat.slice(0, 4);
+    }
+    const others = (products || []).filter(
+      (p) => !excludeIds.has(p.product_id) && !sameCat.some((s) => s.product_id === p.product_id)
+    );
+    return [...sameCat, ...others].slice(0, 4);
+  }, [product.product_id, product.category_id, products, completeLookItems]);
 
   return (
     <div className="product-detail-page-wrapper" style={{ backgroundColor: '#F8FAFC', minHeight: '100vh', paddingBottom: '4rem' }}>
@@ -335,6 +401,40 @@ export default function ProductDetailPage({ product, onBack }) {
                 Inclusive of all taxes
               </span>
             </div>
+
+            {/* Color Selector */}
+            {availableColors.length > 0 && (
+              <div style={{ marginBottom: '1.25rem' }}>
+                <span style={{ fontSize: '0.9rem', fontWeight: 700, color: 'var(--dark-900)', display: 'block', marginBottom: '0.5rem' }}>
+                  Select Color: <strong style={{ color: 'var(--primary-600)' }}>{selectedColor}</strong>
+                </span>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  {availableColors.map((col) => {
+                    const isSelected = col === selectedColor;
+                    return (
+                      <button
+                        key={col}
+                        type="button"
+                        onClick={() => setSelectedColor(col)}
+                        style={{
+                          padding: '0.5rem 1rem',
+                          borderRadius: '8px',
+                          border: isSelected ? '2px solid var(--primary-500)' : '1.5px solid var(--border-light)',
+                          background: isSelected ? 'var(--primary-50)' : '#FFFFFF',
+                          color: isSelected ? 'var(--primary-700)' : 'var(--dark-800)',
+                          fontWeight: 700,
+                          fontSize: '0.875rem',
+                          cursor: 'pointer',
+                          transition: 'all 0.15s ease',
+                        }}
+                      >
+                        {col}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Size Selector: ONLY shows sizes with quantity > 0 */}
             {activeSizes.length > 0 && (
@@ -576,6 +676,134 @@ export default function ProductDetailPage({ product, onBack }) {
           </div>
         </div>
 
+        {/* Complete Your Look Section (AI Stylist cross-category coordinated look) */}
+        {completeLookItems.length > 0 && (
+          <div style={{ marginTop: '3.5rem', marginBottom: '2.5rem' }}>
+            <div
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '1rem',
+                marginBottom: '1.5rem',
+              }}
+            >
+              <div>
+                <div
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '6px',
+                    backgroundColor: '#EFF6FF',
+                    color: 'var(--primary-700, #1D4ED8)',
+                    padding: '4px 10px',
+                    borderRadius: '12px',
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    marginBottom: '6px',
+                    border: '1px solid #BFDBFE',
+                  }}
+                >
+                  <Sparkles size={13} />
+                  <span>AI STYLIST COORDINATED OUTFIT</span>
+                </div>
+                <h3 style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--dark-900)' }}>
+                  Complete your look
+                </h3>
+                <p style={{ fontSize: '0.875rem', color: 'var(--dark-500)', marginTop: '2px' }}>
+                  Handpicked matching pieces based on color theory and style to perfectly pair with this item
+                </p>
+              </div>
+
+              <button
+                onClick={handleAddEntireLook}
+                className="btn btn-yellow"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  fontWeight: 700,
+                  padding: '0.65rem 1.25rem',
+                  borderRadius: '10px',
+                  boxShadow: '0 4px 12px rgba(234, 179, 8, 0.25)',
+                }}
+              >
+                <ShoppingBag size={18} />
+                <span>Add Look to Cart ({completeLookItems.length} items • ₹{lookTotalPrice})</span>
+              </button>
+            </div>
+
+            {/* Grid of matching pieces */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+                gap: '1.25rem',
+              }}
+            >
+              {completeLookItems.map((item) => (
+                <div
+                  key={item.product.product_id}
+                  onClick={() => handleOpenProduct(item.product)}
+                  style={{
+                    display: 'flex',
+                    flexDirection: 'column',
+                    background: '#FFFFFF',
+                    borderRadius: '16px',
+                    padding: '10px',
+                    border: '1.5px solid #E2E8F0',
+                    boxShadow: '0 4px 12px rgba(15, 23, 42, 0.05)',
+                    cursor: 'pointer',
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between',
+                      padding: '4px 6px 10px 6px',
+                      borderBottom: '1px solid #F1F5F9',
+                      marginBottom: '8px',
+                    }}
+                  >
+                    <span
+                      style={{
+                        fontSize: '0.78rem',
+                        fontWeight: 800,
+                        textTransform: 'uppercase',
+                        letterSpacing: '0.5px',
+                        color: 'var(--primary-600, #2563EB)',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                      }}
+                    >
+                      <Sparkles size={13} />
+                      {item.role}
+                    </span>
+                    <span
+                      style={{
+                        fontSize: '0.72rem',
+                        color: '#475569',
+                        backgroundColor: '#F8FAFC',
+                        border: '1px solid #E2E8F0',
+                        padding: '2px 8px',
+                        borderRadius: '12px',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {item.matchReason}
+                    </span>
+                  </div>
+
+                  <ProductCard product={item.product} />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Related Menswear Products */}
         {relatedProducts.length > 0 && (
           <div style={{ marginTop: '3rem' }}>
@@ -595,7 +823,9 @@ export default function ProductDetailPage({ product, onBack }) {
 
             <div className="products-grid">
               {relatedProducts.map((p) => (
-                <ProductCard key={p.product_id} product={p} />
+                <div key={p.product_id} onClick={() => handleOpenProduct(p)} style={{ cursor: 'pointer' }}>
+                  <ProductCard product={p} />
+                </div>
               ))}
             </div>
           </div>

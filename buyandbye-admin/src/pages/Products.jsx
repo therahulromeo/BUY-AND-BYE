@@ -6,6 +6,9 @@ import {
   Trash2,
   Eye,
   Package,
+  Check,
+  Palette,
+  X,
 } from 'lucide-react';
 
 import PageHeader from '../components/layout/PageHeader';
@@ -23,6 +26,19 @@ import { productService } from '../services/productService';
 import { categoryService } from '../services/categoryService';
 import { useToast } from '../context/ToastContext';
 import { formatCurrency, formatDate, getStockStatus } from '../utils/formatters';
+
+export const PRESET_COLORS = [
+  { id: 'white', name: 'White', hex: '#FFFFFF', border: '#CBD5E1' },
+  { id: 'black', name: 'Black', hex: '#0F172A', border: '#0F172A' },
+  { id: 'navy-blue', name: 'Navy Blue', hex: '#002B73', border: '#002B73' },
+  { id: 'royal-blue', name: 'Royal Blue', hex: '#0056D2', border: '#0056D2' },
+  { id: 'sky-blue', name: 'Sky Blue', hex: '#60A5FA', border: '#60A5FA' },
+  { id: 'olive-green', name: 'Olive Green', hex: '#4D7C0F', border: '#4D7C0F' },
+  { id: 'maroon', name: 'Maroon', hex: '#881337', border: '#881337' },
+  { id: 'charcoal-grey', name: 'Charcoal Grey', hex: '#374151', border: '#374151' },
+  { id: 'beige', name: 'Beige', hex: '#E5D0B1', border: '#C7B198' },
+  { id: 'khaki', name: 'Khaki', hex: '#B45309', border: '#B45309' },
+];
 
 export const BASE_CATEGORIES = [
   { id: 1, name: 'Shirt', key: 'Shirt' },
@@ -163,6 +179,8 @@ const Products = () => {
     size: 'S',
     size_stock: {},
     shirt_type: 'Formal Shirt',
+    color: 'White',
+    colors: ['White'],
     price: '',
     cost_price: '',
     stock: '',
@@ -174,6 +192,45 @@ const Products = () => {
   const [formData, setFormData] = useState(initialForm);
   const [formErrors, setFormErrors] = useState({});
   const [selectedSizeKey, setSelectedSizeKey] = useState('');
+  const [customColorInput, setCustomColorInput] = useState('');
+
+  // Handle Color Toggle
+  const handleToggleColor = (colorName) => {
+    setFormData((prev) => {
+      const current = prev.colors || (prev.color ? [prev.color] : []);
+      let updated;
+      if (current.includes(colorName)) {
+        updated = current.filter((c) => c !== colorName);
+      } else {
+        updated = [...current, colorName];
+      }
+      return {
+        ...prev,
+        colors: updated,
+        color: updated[0] || '',
+      };
+    });
+  };
+
+  // Handle Add Custom Color
+  const handleAddCustomColor = (e) => {
+    e?.preventDefault();
+    const trimmed = customColorInput.trim();
+    if (!trimmed) return;
+    setFormData((prev) => {
+      const current = prev.colors || (prev.color ? [prev.color] : []);
+      if (current.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+        return prev;
+      }
+      const updated = [...current, trimmed];
+      return {
+        ...prev,
+        colors: updated,
+        color: updated[0] || '',
+      };
+    });
+    setCustomColorInput('');
+  };
 
   const currentSizeOptions = getSizeOptions(formData.base, formData.type, formData.category_id);
 
@@ -251,10 +308,13 @@ const Products = () => {
       size: defaultSize,
       size_stock: defaultSizeStock,
       shirt_type: defaultType,
+      color: 'White',
+      colors: ['White'],
       stock: '',
       image: '',
     });
     setSelectedSizeKey(defaultSize);
+    setCustomColorInput('');
     setFormErrors({});
     setFormModalOpen(true);
   };
@@ -324,6 +384,12 @@ const Products = () => {
       availableSizes.find((sz) => Number(initialSizeStock[sz]) > 0) || size || (availableSizes[0] || '');
     setSelectedSizeKey(defaultSelected);
 
+    const existingColors = Array.isArray(product.colors) && product.colors.length > 0
+      ? product.colors
+      : product.color
+      ? [product.color]
+      : [];
+
     setFormData({
       product_name: product.product_name,
       sku: product.sku || '',
@@ -336,6 +402,8 @@ const Products = () => {
       size: size,
       size_stock: initialSizeStock,
       shirt_type: type,
+      color: existingColors[0] || product.color || '',
+      colors: existingColors,
       price: product.price,
       cost_price: product.cost_price || '',
       stock: product.stock,
@@ -344,6 +412,7 @@ const Products = () => {
       status: product.status || 'active',
       image: product.image || '',
     });
+    setCustomColorInput('');
     setFormErrors({});
     setFormModalOpen(true);
   };
@@ -585,6 +654,8 @@ const Products = () => {
         size: finalSize,
         sizes: finalSizes,
         size_stock: finalSizeStock,
+        color: formData.color || (formData.colors && formData.colors[0]) || '',
+        colors: formData.colors && formData.colors.length > 0 ? formData.colors : (formData.color ? [formData.color] : []),
         stock: finalStock,
         shirt_type: formData.type || formData.shirt_type || 'Formal Shirt',
         sleeves: isShirt ? (formData.sleeve_type || 'Full Sleeve') : (formData.type || 'Standard'),
@@ -882,6 +953,47 @@ const Products = () => {
                                 ].filter(Boolean).join(' • ')}
                               </div>
                             )}
+
+                            {(p.color || (p.colors && p.colors.length > 0)) && (
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px', flexWrap: 'wrap' }}>
+                                <span style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>Color:</span>
+                                {(p.colors && p.colors.length > 0 ? p.colors : [p.color]).map((colName, cIdx) => {
+                                  const preset = PRESET_COLORS.find(
+                                    (pc) => pc.name.toLowerCase() === (colName || '').toLowerCase()
+                                  );
+                                  const hex = preset ? preset.hex : '#64748b';
+                                  return (
+                                    <span
+                                      key={cIdx}
+                                      style={{
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: '3px',
+                                        fontSize: '0.6875rem',
+                                        fontWeight: 600,
+                                        color: 'var(--color-text-secondary)',
+                                        background: 'var(--color-bg-subtle, #f8fafc)',
+                                        padding: '1px 6px',
+                                        borderRadius: '4px',
+                                        border: '1px solid var(--color-border-light, #e2e8f0)',
+                                      }}
+                                    >
+                                      <span
+                                        style={{
+                                          width: '7px',
+                                          height: '7px',
+                                          borderRadius: '50%',
+                                          backgroundColor: hex,
+                                          border: '1px solid #cbd5e1',
+                                          display: 'inline-block',
+                                        }}
+                                      />
+                                      {colName}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            )}
                           </div>
                         </td>
                         <td>
@@ -1073,6 +1185,169 @@ const Products = () => {
                 {formErrors.sleeve_type && <span className="form-error">{formErrors.sleeve_type}</span>}
               </div>
             )}
+          </div>
+
+          {/* Color Selection Section */}
+          <div
+            style={{
+              marginBottom: 'var(--spacing-4)',
+              padding: '12px 14px',
+              background: 'var(--color-bg-subtle, #f8fafc)',
+              borderRadius: 'var(--radius-md, 8px)',
+              border: '1px solid var(--color-border, #e2e8f0)',
+            }}
+          >
+            <div
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                marginBottom: '10px',
+                flexWrap: 'wrap',
+                gap: '8px',
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <Palette size={16} color="var(--color-primary, #0056D2)" />
+                <span style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--color-text-secondary, #475569)' }}>
+                  Color(s) <span className="required">*</span>
+                </span>
+                <span style={{ fontSize: '0.75rem', color: 'var(--color-text-muted, #64748b)' }}>
+                  (Click to select or toggle colors)
+                </span>
+              </div>
+              {formData.colors && formData.colors.length > 0 && (
+                <span
+                  style={{
+                    fontSize: '0.75rem',
+                    fontWeight: 700,
+                    color: 'var(--color-primary, #0056D2)',
+                    background: '#eff6ff',
+                    padding: '2px 8px',
+                    borderRadius: '12px',
+                    border: '1px solid #bfdbfe',
+                  }}
+                >
+                  Selected ({formData.colors.length}): {formData.colors.join(', ')}
+                </span>
+              )}
+            </div>
+
+            {/* 10 Preset Colors */}
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))',
+                gap: '8px',
+                marginBottom: '10px',
+              }}
+            >
+              {PRESET_COLORS.map((col) => {
+                const isSelected = formData.colors?.includes(col.name);
+                return (
+                  <button
+                    key={col.id}
+                    type="button"
+                    onClick={() => handleToggleColor(col.name)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '8px',
+                      padding: '7px 10px',
+                      borderRadius: '8px',
+                      border: isSelected
+                        ? '2px solid var(--color-primary, #0056D2)'
+                        : '1.5px solid var(--color-border, #cbd5e1)',
+                      backgroundColor: isSelected ? '#EFF6FF' : '#FFFFFF',
+                      color: isSelected ? 'var(--color-primary, #0056D2)' : 'var(--color-text-primary, #1e293b)',
+                      cursor: 'pointer',
+                      fontWeight: isSelected ? 700 : 500,
+                      fontSize: '0.825rem',
+                      transition: 'all 0.15s ease',
+                      boxShadow: isSelected ? '0 2px 6px rgba(0, 86, 210, 0.15)' : 'none',
+                    }}
+                  >
+                    <span
+                      style={{
+                        width: '18px',
+                        height: '18px',
+                        borderRadius: '50%',
+                        backgroundColor: col.hex,
+                        border: `1.5px solid ${col.border || '#cbd5e1'}`,
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        flexShrink: 0,
+                        boxShadow: '0 1px 3px rgba(0,0,0,0.1)',
+                      }}
+                    >
+                      {isSelected && (
+                        <Check
+                          size={11}
+                          color={col.hex === '#FFFFFF' || col.hex === '#E5D0B1' || col.hex === '#60A5FA' ? '#0F172A' : '#FFFFFF'}
+                          strokeWidth={3}
+                        />
+                      )}
+                    </span>
+                    <span style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      {col.name}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Custom Color Adder & Clear Option */}
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '6px', flex: 1, minWidth: '220px' }}>
+                <input
+                  type="text"
+                  placeholder="+ Add custom color (e.g. Sage Green, Lavender)"
+                  value={customColorInput}
+                  onChange={(e) => setCustomColorInput(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      handleAddCustomColor();
+                    }
+                  }}
+                  style={{
+                    flex: 1,
+                    padding: '6px 10px',
+                    fontSize: '0.8rem',
+                    borderRadius: '6px',
+                    border: '1px solid var(--color-border, #cbd5e1)',
+                    backgroundColor: '#ffffff',
+                  }}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleAddCustomColor}
+                  style={{ fontSize: '0.78rem', padding: '6px 12px' }}
+                >
+                  Add
+                </Button>
+              </div>
+
+              {formData.colors && formData.colors.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setFormData((prev) => ({ ...prev, color: '', colors: [] }))}
+                  style={{
+                    background: 'none',
+                    border: 'none',
+                    color: 'var(--color-text-muted, #64748b)',
+                    fontSize: '0.75rem',
+                    cursor: 'pointer',
+                    textDecoration: 'underline',
+                  }}
+                >
+                  Clear all colors
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Size-wise Quantities Manager */}
@@ -1408,6 +1683,50 @@ const Products = () => {
                   <span style={{ color: 'var(--color-text-muted)' }}>Sleeve Type:</span>
                   <div style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
                     {viewProductModal.sleeve_type || viewProductModal.sleeves || 'Full Sleeve'}
+                  </div>
+                </div>
+              )}
+              {(viewProductModal.color || (viewProductModal.colors && viewProductModal.colors.length > 0)) && (
+                <div>
+                  <span style={{ color: 'var(--color-text-muted)' }}>Color(s):</span>
+                  <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginTop: '4px', flexWrap: 'wrap' }}>
+                    {(viewProductModal.colors && viewProductModal.colors.length > 0
+                      ? viewProductModal.colors
+                      : [viewProductModal.color]
+                    ).map((colName, cIdx) => {
+                      const preset = PRESET_COLORS.find(
+                        (pc) => pc.name.toLowerCase() === (colName || '').toLowerCase()
+                      );
+                      const hex = preset ? preset.hex : '#64748b';
+                      return (
+                        <span
+                          key={cIdx}
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            gap: '4px',
+                            padding: '2px 8px',
+                            borderRadius: '4px',
+                            background: '#ffffff',
+                            color: 'var(--color-text-primary)',
+                            fontWeight: 600,
+                            fontSize: '0.75rem',
+                            border: '1px solid var(--color-border, #cbd5e1)',
+                          }}
+                        >
+                          <span
+                            style={{
+                              width: '9px',
+                              height: '9px',
+                              borderRadius: '50%',
+                              backgroundColor: hex,
+                              border: '1px solid #cbd5e1',
+                            }}
+                          />
+                          {colName}
+                        </span>
+                      );
+                    })}
                   </div>
                 </div>
               )}

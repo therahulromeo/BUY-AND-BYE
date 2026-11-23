@@ -51,6 +51,7 @@ export function StoreProvider({ children }) {
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
   const [selectedProduct, setSelectedProduct] = useState(null);
+  const [aiStylistOpen, setAiStylistOpen] = useState(false);
 
   const openProductDetailPage = useCallback((prod) => {
     setSelectedProduct(prod);
@@ -163,8 +164,24 @@ export function StoreProvider({ children }) {
   const openOrderHistory = useCallback((orderId = null) => {
     refreshOrders();
     setCheckoutOpen(false);
+    setAiStylistOpen(false);
+    setSelectedProduct(null);
     setOrderHistoryPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [refreshOrders]);
+
+  // Global Reset to Home: no matter where the customer is, clicking logo brings them to homepage
+  const resetToHome = useCallback(() => {
+    setAiStylistOpen(false);
+    setSelectedProduct(null);
+    setCheckoutOpen(false);
+    setOrderHistoryPageOpen(false);
+    setCartOpen(false);
+    setWishlistOpen(false);
+    setSelectedCategory('all');
+    setSearchQuery('');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
 
   // Track Order Directly: navigates to Order History page where live tracking is below each order
   const trackOrderDirectly = useCallback((order) => {
@@ -172,7 +189,10 @@ export function StoreProvider({ children }) {
     setActiveTrackingOrder(target);
     refreshOrders();
     setCheckoutOpen(false);
+    setAiStylistOpen(false);
+    setSelectedProduct(null);
     setOrderHistoryPageOpen(true);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [lastPlacedOrder, refreshOrders]);
 
   // Promo Code State
@@ -363,94 +383,101 @@ export function StoreProvider({ children }) {
       // Hierarchical Category & Type Filter
       if (selectedCategory !== 'all') {
         const catStr = String(selectedCategory).toLowerCase().trim();
-        const baseNorm = String(p.base || p.category_name || '').toLowerCase();
-        const typeNorm = String(p.type || p.shirt_type || '').toLowerCase();
+        const baseNorm = String(p.base || p.category || p.category_name || '').toLowerCase();
+        const typeNorm = String(p.type || p.sub_category || '').toLowerCase();
+        const nameNorm = String(p.product_name || '').toLowerCase();
         const parentId = Number(p.parent_category_id || p.category_id || 1);
-        const typeId = Number(p.type_id || (typeNorm.includes('formal') ? 1 : typeNorm.includes('casual') ? 2 : 1));
+        const typeId = Number(p.type_id || p.sub_category_id || 0);
 
-        // Format: "Shirt --> Casual Shirt" or "shirt->casual-shirt" or "shirt-casual-shirt"
+        // Arrow syntax: "shirt->casual-shirt" or "Shirt ➔ Formal Shirt" or "shirt-->formal-shirt"
         if (catStr.includes('-->') || catStr.includes('➔') || catStr.includes('->')) {
-          const parts = catStr
-            .split(/-->|➔|->/)
-            .map((s) => s.trim().toLowerCase());
+          const parts = catStr.split(/-->|➔|->/).map((s) => s.trim().toLowerCase());
           const parentPart = parts[0];
           const typePart = parts[1];
 
           // Match parent
           const matchesParent =
-            baseNorm.includes(parentPart) ||
-            (parentPart.includes('shirt') && !parentPart.includes('t-shirt') && parentId === 1) ||
             (parentPart.includes('t-shirt') && parentId === 2) ||
+            (!parentPart.includes('t-shirt') && parentPart.includes('shirt') && parentId === 1) ||
             (parentPart.includes('pant') && parentId === 3) ||
             (parentPart.includes('accessor') && parentId === 4);
 
           // Match type
           const matchesType =
-            typeNorm.includes(typePart) ||
-            (typePart.includes('formal') && typeId === 1) ||
-            (typePart.includes('casual') && typeId === 2) ||
+            (typePart.includes('formal') && (typeId === 1 || typeNorm.includes('formal'))) ||
+            (typePart.includes('casual') && (typeId === 2 || typeNorm.includes('casual'))) ||
             (typePart.includes('other') && typeId === 3) ||
-            (typePart.includes('round') && typeId === 1) ||
-            (typePart.includes('polo') && typeId === 2) ||
-            (typePart.includes('oversized') && typeId === 3) ||
-            (typePart.includes('jeans') && typeId === 1) ||
-            (typePart.includes('cotton') && typeId === 2) ||
-            (typePart.includes('watch') && typeId === 1) ||
-            (typePart.includes('shoe') && typeId === 2);
+            (typePart.includes('round') && (typeId === 1 || typeNorm.includes('round'))) ||
+            (typePart.includes('polo') && (typeId === 2 || typeNorm.includes('polo'))) ||
+            (typePart.includes('oversized') && (typeId === 3 || typeNorm.includes('oversized'))) ||
+            (typePart.includes('jean') && (typeId === 1 || typeNorm.includes('jean'))) ||
+            (typePart.includes('cotton') && (typeId === 2 || typeNorm.includes('cotton'))) ||
+            (typePart.includes('watch') && (typeId === 1 || typeNorm.includes('watch'))) ||
+            (typePart.includes('shoe') && (typeId === 2 || typeNorm.includes('shoe')));
 
           if (!matchesParent || !matchesType) return false;
-        } else if (catStr === 'formal-shirts' || catStr === 'shirt-formal-shirt' || catStr === 'formal') {
+        } else if (catStr === 'formal-shirts' || catStr === 'shirt-formal-shirt' || catStr === 'formal' || catStr === '5') {
           // Formal Shirt under Shirt (Category ID 1, Type ID 1)
           if (parentId !== 1) return false;
-          if (typeId !== 1 && !typeNorm.includes('formal') && !p.product_name.toLowerCase().includes('formal')) {
-            return false;
-          }
-        } else if (catStr === 'casual-shirts' || catStr === 'shirt-casual-shirt' || catStr === 'casual') {
+          if (typeId !== 1 && !typeNorm.includes('formal')) return false;
+          if (typeNorm.includes('casual') || nameNorm.includes('casual')) return false;
+        } else if (catStr === 'casual-shirts' || catStr === 'shirt-casual-shirt' || catStr === 'casual' || catStr === '6') {
           // Casual Shirt under Shirt (Category ID 1, Type ID 2)
           if (parentId !== 1) return false;
-          if (typeId !== 2 && !typeNorm.includes('casual') && !p.product_name.toLowerCase().includes('casual')) {
-            return false;
-          }
-        } else if (catStr === 'shirt-other') {
+          if (typeId !== 2 && !typeNorm.includes('casual')) return false;
+        } else if (catStr === 'shirt-other' || catStr === 'other-shirts' || catStr === '7') {
           if (parentId !== 1) return false;
           if (typeId !== 3 && !typeNorm.includes('other')) return false;
-        } else if (catStr === 'tshirt-round-neck' || catStr === 'round-neck') {
+        } else if (catStr === 'tshirt-round-neck' || catStr === 'round-neck' || catStr === '8') {
           if (parentId !== 2) return false;
           if (typeId !== 1 && !typeNorm.includes('round')) return false;
-        } else if (catStr === 'tshirt-polo' || catStr === 'polo') {
+        } else if (catStr === 'tshirt-polo' || catStr === 'polo' || catStr === '9') {
           if (parentId !== 2) return false;
-          if (typeId !== 2 && !typeNorm.includes('polo') && !p.product_name.toLowerCase().includes('polo')) return false;
-        } else if (catStr === 'tshirt-oversized' || catStr === 'oversized') {
+          if (typeId !== 2 && !typeNorm.includes('polo')) return false;
+        } else if (catStr === 'tshirt-oversized' || catStr === 'oversized' || catStr === '10') {
           if (parentId !== 2) return false;
           if (typeId !== 3 && !typeNorm.includes('oversized')) return false;
-        } else if (catStr === 'pants-jeans' || catStr === 'jeans') {
+        } else if (catStr === 'tshirt-other' || catStr === 'other-tshirts' || catStr === '11') {
+          if (parentId !== 2) return false;
+          if (typeId !== 4 && !typeNorm.includes('other')) return false;
+        } else if (catStr === 'pants-jeans' || catStr === 'jeans' || catStr === '12') {
           if (parentId !== 3) return false;
-          if (typeId !== 1 && !typeNorm.includes('jeans')) return false;
-        } else if (catStr === 'pants-cotton' || catStr === 'cotton' || catStr === 'cotton-pants') {
+          if (typeId !== 1 && !typeNorm.includes('jean')) return false;
+          if (nameNorm.includes('cargo') || nameNorm.includes('track') || nameNorm.includes('cotton') || typeNorm.includes('other')) return false;
+        } else if (catStr === 'pants-cotton' || catStr === 'cotton' || catStr === 'cotton-pants' || catStr === '13') {
           if (parentId !== 3) return false;
-          if (typeId !== 2 && !typeNorm.includes('cotton')) return false;
-        } else if (catStr === 'accessories-watches' || catStr === 'watches') {
+          if (typeId !== 2 && !typeNorm.includes('cotton') && !typeNorm.includes('chino')) return false;
+          if (typeNorm.includes('jean') || nameNorm.includes('jean')) return false;
+        } else if (catStr === 'pants-other' || catStr === 'other-pants' || catStr === '14') {
+          if (parentId !== 3) return false;
+          if (typeId !== 3 && !typeNorm.includes('other') && !nameNorm.includes('cargo') && !nameNorm.includes('track')) return false;
+        } else if (catStr === 'accessories-watches' || catStr === 'watches' || catStr === '15') {
           if (parentId !== 4) return false;
           if (typeId !== 1 && !typeNorm.includes('watch')) return false;
-        } else if (catStr === 'accessories-shoes' || catStr === 'shoes') {
+          if (typeNorm.includes('shoe') || nameNorm.includes('shoe')) return false;
+        } else if (catStr === 'accessories-shoes' || catStr === 'shoes' || catStr === '16') {
           if (parentId !== 4) return false;
           if (typeId !== 2 && !typeNorm.includes('shoe')) return false;
+          if (typeNorm.includes('watch') || nameNorm.includes('watch')) return false;
+        } else if (catStr === 'accessories-other' || catStr === 'other-accessories' || catStr === '17') {
+          if (parentId !== 4) return false;
+          if (typeId !== 3 && !typeNorm.includes('other')) return false;
         } else if (catStr === 'shirts' || catStr === 'shirt' || catStr === '1') {
-          // All Shirt parent category
-          if (parentId !== 1 && !baseNorm.includes('shirt')) return false;
-        } else if (catStr === 't-shirts' || catStr === 't-shirt' || catStr === '2') {
+          // All Shirt parent category (must be Shirt, not T-Shirts)
+          if (parentId !== 1) return false;
+        } else if (catStr === 't-shirts' || catStr === 't-shirt' || catStr === 'tshirt' || catStr === '2') {
           // All T-Shirts parent category
-          if (parentId !== 2 && !baseNorm.includes('t-shirt') && !baseNorm.includes('polo')) return false;
+          if (parentId !== 2) return false;
         } else if (catStr === 'pants' || catStr === 'pant' || catStr === 'trousers' || catStr === '3') {
           // All Pants parent category
-          if (parentId !== 3 && !baseNorm.includes('pant') && !baseNorm.includes('trouser')) return false;
-        } else if (catStr === 'accessories' || catStr === 'accesorries' || catStr === '4') {
+          if (parentId !== 3) return false;
+        } else if (catStr === 'accessories' || catStr === 'accesorries' || catStr === 'accessory' || catStr === '4') {
           // All Accessories parent category
-          if (parentId !== 4 && !baseNorm.includes('accessor')) return false;
-        } else if (catStr === 'full-sleeve' && p.sleeves !== 'Full Sleeve') {
-          return false;
-        } else if (catStr === 'half-sleeve' && p.sleeves !== 'Half Sleeve') {
-          return false;
+          if (parentId !== 4) return false;
+        } else if (catStr === 'full-sleeve') {
+          if (p.sleeves !== 'Full Sleeve' && !String(p.shirt_type).toLowerCase().includes('full')) return false;
+        } else if (catStr === 'half-sleeve') {
+          if (p.sleeves !== 'Half Sleeve' && !String(p.shirt_type).toLowerCase().includes('half')) return false;
         }
       }
 
@@ -543,6 +570,9 @@ export function StoreProvider({ children }) {
     clearCustomerProfile,
     profileModalOpen,
     setProfileModalOpen,
+    aiStylistOpen,
+    setAiStylistOpen,
+    resetToHome,
   };
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

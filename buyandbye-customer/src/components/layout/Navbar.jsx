@@ -19,6 +19,11 @@ export default function Navbar() {
     customerProfile,
     setProfileModalOpen,
     setSortBy,
+    setAiStylistOpen,
+    resetToHome,
+    setSelectedProduct,
+    setCheckoutOpen,
+    setOrderHistoryPageOpen,
   } = useStore();
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -26,13 +31,31 @@ export default function Navbar() {
 
   const handleHomeClick = (e) => {
     e?.preventDefault();
-    setSelectedCategory('all');
-    setSearchQuery('');
+    if (resetToHome) {
+      resetToHome();
+    } else {
+      if (setAiStylistOpen) setAiStylistOpen(false);
+      if (setSelectedProduct) setSelectedProduct(null);
+      if (setCheckoutOpen) setCheckoutOpen(false);
+      if (setOrderHistoryPageOpen) setOrderHistoryPageOpen(false);
+      setSelectedCategory('all');
+      setSearchQuery('');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const handleStylistClick = (e) => {
+    e?.preventDefault();
+    if (setSelectedProduct) setSelectedProduct(null);
+    if (setCheckoutOpen) setCheckoutOpen(false);
+    if (setOrderHistoryPageOpen) setOrderHistoryPageOpen(false);
+    if (setAiStylistOpen) setAiStylistOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleTrendingClick = (e) => {
     e?.preventDefault();
+    if (resetToHome) resetToHome();
     if (setSortBy) setSortBy('popularity');
     const el = document.getElementById('catalog-section');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
@@ -40,18 +63,21 @@ export default function Navbar() {
 
   const handleContactClick = (e) => {
     e?.preventDefault();
+    if (resetToHome) resetToHome();
     const el = document.getElementById('contact-section');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   const handleReviewsClick = (e) => {
     e?.preventDefault();
+    if (resetToHome) resetToHome();
     const el = document.getElementById('reviews-section');
     if (el) el.scrollIntoView({ behavior: 'smooth' });
   };
 
   const navItems = [
     { id: 'home', label: 'Home', action: handleHomeClick },
+    { id: 'stylist', label: 'AI Stylist ✨', action: handleStylistClick },
     { id: 'trending', label: 'Trending', action: handleTrendingClick },
     { id: 'contact', label: 'Contact us', action: handleContactClick },
     { id: 'reviews', label: 'Reviews', action: handleReviewsClick },
@@ -60,16 +86,11 @@ export default function Navbar() {
   return (
     <header className="navbar-wrapper">
       <div className="container-wide navbar-inner">
-        {/* Brand Logo */}
+        {/* Brand Logo - Click returns to homepage from anywhere */}
         <a
           href="#"
           className="brand-logo-link"
-          onClick={(e) => {
-            e.preventDefault();
-            setSelectedCategory('all');
-            setSearchQuery('');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
+          onClick={handleHomeClick}
           title="BUY & BYE — Mens Clothing"
         >
           <img

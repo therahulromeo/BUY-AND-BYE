@@ -61,12 +61,12 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
   const [openCategoryId, setOpenCategoryId] = useState(() => {
     if (selectedCategory && selectedCategory !== 'all') {
       const cat = String(selectedCategory).toLowerCase();
-      if (cat.includes('shirt') || cat === 'formal-shirts' || cat === 'casual-shirts' || cat === 'full-sleeve' || cat === 'half-sleeve') {
-        return 'shirt';
-      }
       if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) return 't-shirts';
       if (cat.includes('pant') || cat.includes('trouser')) return 'pants';
       if (cat.includes('accessor')) return 'accessories';
+      if (cat.includes('shirt') || cat === 'formal-shirts' || cat === 'casual-shirts' || cat === 'full-sleeve' || cat === 'half-sleeve') {
+        return 'shirt';
+      }
     }
     return null;
   });
@@ -79,14 +79,14 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
     }
     const cat = String(selectedCategory).toLowerCase();
     let newParent = null;
-    if (cat.includes('shirt') || cat === 'formal-shirts' || cat === 'casual-shirts' || cat === 'full-sleeve' || cat === 'half-sleeve') {
-      newParent = 'shirt';
-    } else if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) {
+    if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) {
       newParent = 't-shirts';
     } else if (cat.includes('pant') || cat.includes('trouser')) {
       newParent = 'pants';
     } else if (cat.includes('accessor')) {
       newParent = 'accessories';
+    } else if (cat.includes('shirt') || cat === 'formal-shirts' || cat === 'casual-shirts' || cat === 'full-sleeve' || cat === 'half-sleeve') {
+      newParent = 'shirt';
     }
 
     if (newParent && openCategoryId !== newParent) {
@@ -120,6 +120,7 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
   // Check if Shirt is currently selected
   const isShirtSelected = (() => {
     const cat = String(selectedCategory || '').toLowerCase();
+    if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) return false;
     return (
       cat === 'shirt' ||
       cat === 'shirts' ||
