@@ -319,6 +319,15 @@ export default function OrderHistoryPage({ onBack }) {
 
                 const timelineInfo = getTimelineProgress(ord.order_status);
                 const isTrackerVisible = !!expandedTrackers[ord.order_id];
+                const itemNames = (ord.items || [])
+                  .map((it) => it.name || it.product_name)
+                  .filter(Boolean);
+                const primaryProductTitle =
+                  itemNames.length === 0
+                    ? ord.order_id
+                    : itemNames.length <= 2
+                    ? itemNames.join(', ')
+                    : `${itemNames.slice(0, 2).join(', ')} +${itemNames.length - 2} more`;
 
                 return (
                   <div
@@ -332,7 +341,7 @@ export default function OrderHistoryPage({ onBack }) {
                       transition: 'all 0.2s ease',
                     }}
                   >
-                    {/* 1. ORDER SUMMARY HEADER */}
+                    {/* 1. ORDER SUMMARY HEADER (Product Name prioritized) */}
                     <div
                       style={{
                         padding: '1.25rem 1.5rem',
@@ -345,19 +354,14 @@ export default function OrderHistoryPage({ onBack }) {
                         gap: '1rem',
                       }}
                     >
-                      <div>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
-                          <span style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--dark-900)' }}>
-                            {ord.order_id}
-                          </span>
-                          <button
-                            onClick={() => handleCopy(ord.order_id)}
-                            className="tracking-copy-badge"
-                            title="Copy Order ID"
+                      <div style={{ minWidth: 0, flex: '1 1 240px' }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+                          <span
+                            style={{ fontSize: '1.15rem', fontWeight: 900, color: 'var(--dark-900)' }}
+                            title={itemNames.join(', ')}
                           >
-                            {copiedId === ord.order_id ? <Check size={12} color="#10B981" /> : <Copy size={12} />}
-                            <span>{copiedId === ord.order_id ? 'Copied' : 'Copy'}</span>
-                          </button>
+                            {primaryProductTitle}
+                          </span>
                         </div>
                         <div style={{ fontSize: '0.8rem', color: 'var(--dark-500)', marginTop: '2px' }}>
                           Placed on {formattedDate} at {formattedTime}
@@ -378,7 +382,7 @@ export default function OrderHistoryPage({ onBack }) {
                       </div>
                     </div>
 
-                    {/* 2. ORDER ITEMS PREVIEW */}
+                    {/* 2. ORDER ITEMS PREVIEW (Order ID swapped into item position) */}
                     <div style={{ padding: '1.25rem 1.5rem' }}>
                       <div style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--dark-700)', textTransform: 'uppercase', letterSpacing: '0.04em', marginBottom: '0.75rem' }}>
                         Purchased Items ({ord.items?.length || 0})
@@ -404,10 +408,25 @@ export default function OrderHistoryPage({ onBack }) {
                               style={{ width: '42px', height: '50px', objectFit: 'cover', borderRadius: '6px', flexShrink: 0 }}
                             />
                             <div style={{ flex: 1, minWidth: 0 }}>
-                              <div style={{ fontWeight: 800, fontSize: '0.875rem', color: 'var(--dark-900)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                                {it.name}
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 800, fontSize: '0.875rem', color: 'var(--dark-900)' }}>
+                                  {ord.order_id}
+                                </span>
+                                <button
+                                  onClick={() => handleCopy(ord.order_id)}
+                                  className="tracking-copy-badge"
+                                  title="Copy Order ID"
+                                >
+                                  {copiedId === ord.order_id ? <Check size={12} color="#10B981" /> : <Copy size={12} />}
+                                  <span>{copiedId === ord.order_id ? 'Copied' : 'Copy'}</span>
+                                </button>
                               </div>
-                              <div style={{ fontSize: '0.75rem', color: 'var(--dark-500)', marginTop: '2px' }}>
+                              <div style={{ fontSize: '0.75rem', color: 'var(--dark-500)', marginTop: '3px' }}>
+                                {ord.items.length > 1 && (
+                                  <>
+                                    <strong style={{ color: 'var(--dark-700)' }}>{it.name || it.product_name}</strong> •{' '}
+                                  </>
+                                )}
                                 Size: <strong>{it.size || 'L'}</strong> | Qty: <strong>{it.quantity}</strong>
                               </div>
                             </div>

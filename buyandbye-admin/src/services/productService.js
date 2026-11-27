@@ -237,12 +237,13 @@ export const productService = {
   /**
    * Adjust inventory stock level in MongoDB
    */
-  async adjustStock(id, { quantity, type = 'ADD', reason = '', user = 'Admin' }) {
+  async adjustStock(id, { quantity, type = 'ADD', reason = '', caption, user = 'Admin' }) {
     try {
       const res = await api.post(`/products/${id}/adjust-stock`, {
         quantity,
         type,
         reason,
+        caption,
         user,
       });
       if (res && res.product) {

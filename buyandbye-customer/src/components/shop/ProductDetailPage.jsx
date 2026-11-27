@@ -2,7 +2,8 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import { aiService } from '../../services/aiService';
-import { getCompleteLook } from '../../services/styleMatching';
+import { getCompleteLook, checkSuitsWithProduct } from '../../services/styleMatching';
+import { orderService } from '../../services/orderService';
 import {
   ArrowLeft,
   Star,
@@ -21,6 +22,7 @@ import {
   Share2,
 } from 'lucide-react';
 import ProductCard from './ProductCard';
+import CuteAIRobot from '../common/CuteAIRobot';
 import '../../styles/products.css';
 import '../../styles/cart.css';
 
@@ -35,6 +37,8 @@ export default function ProductDetailPage({ product, onBack }) {
     products,
     setSelectedProduct,
     openProductDetailPage,
+    orders,
+    lastPlacedOrder,
   } = useStore();
 
   const handleOpenProduct = (targetProd) => {
@@ -54,21 +58,11 @@ export default function ProductDetailPage({ product, onBack }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, [product?.product_id]);
 
-  if (!product) {
-    return (
-      <div className="container-wide" style={{ padding: '4rem 1rem', textAlign: 'center' }}>
-        <h2>Product not found</h2>
-        <button className="btn btn-primary" onClick={onBack} style={{ marginTop: '1rem' }}>
-          <ArrowLeft size={16} /> Return to Shop
-        </button>
-      </div>
-    );
-  }
-
-  const isFavorited = isInWishlist(product.product_id);
+  const isFavorited = product ? isInWishlist(product.product_id) : false;
 
   // Filter sizes: only sizes with quantity > 0
   const activeSizes = (() => {
+    if (!product) return [];
     if (Array.isArray(product.sizes) && product.sizes.length > 0) {
       return product.sizes.filter((s) => {
         if (product.size_stock && product.size_stock[s] !== undefined) {
@@ -90,9 +84,9 @@ export default function ProductDetailPage({ product, onBack }) {
 
   const [selectedSize, setSelectedSize] = useState(activeSizes[0] || 'L');
   const availableColors =
-    Array.isArray(product.colors) && product.colors.length > 0
+    product && Array.isArray(product.colors) && product.colors.length > 0
       ? product.colors
-      : product.color
+      : product && product.color
       ? [product.color]
       : [];
   const [selectedColor, setSelectedColor] = useState(availableColors[0] || '');
@@ -106,31 +100,28 @@ export default function ProductDetailPage({ product, onBack }) {
     if (activeSizes.length > 0 && (!selectedSize || !activeSizes.includes(selectedSize))) {
       setSelectedSize(activeSizes[0]);
     }
-  }, [product.product_id, activeSizes.join(',')]);
+  }, [product?.product_id, activeSizes.join(',')]);
 
   useEffect(() => {
     if (availableColors.length > 0 && (!selectedColor || !availableColors.includes(selectedColor))) {
       setSelectedColor(availableColors[0]);
     }
-  }, [product.product_id, availableColors.join(',')]);
-
-  const discountPercent = product.original_price
-    ? Math.round(((product.original_price - product.price) / product.original_price) * 100)
-    : 0;
+  }, [product?.product_id, availableColors.join(',')]);
 
   const images =
-    product.images && product.images.length > 0
+    product?.images && product.images.length > 0
       ? product.images
-      : product.image
+      : product?.image
       ? [product.image]
       : ['https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=600&auto=format&fit=crop&q=80'];
 
   const selectedSizeStock =
-    product.size_stock && product.size_stock[selectedSize] !== undefined
+    product?.size_stock && product.size_stock[selectedSize] !== undefined
       ? Number(product.size_stock[selectedSize])
-      : Number(product.stock) || 50;
+      : Number(product?.stock) || 50;
 
   const handleAddToCart = () => {
+    if (!product) return;
     const sizeToUse = activeSizes.length > 0 ? selectedSize : '';
     addToCart(product, quantity, sizeToUse, selectedColor);
     setCartOpen(true);
@@ -138,6 +129,7 @@ export default function ProductDetailPage({ product, onBack }) {
   };
 
   const handleBuyNow = () => {
+    if (!product) return;
     const sizeToUse = activeSizes.length > 0 ? selectedSize : '';
     addToCart(product, quantity, sizeToUse, selectedColor);
     setCheckoutOpen(true);
@@ -155,6 +147,7 @@ export default function ProductDetailPage({ product, onBack }) {
 
   // Complete Your Look matching products (AI Stylist cross-category logic)
   const completeLookItems = useMemo(() => {
+    if (!product) return [];
     return getCompleteLook(product, products || []);
   }, [product?.product_id, products]);
 
@@ -181,6 +174,7 @@ export default function ProductDetailPage({ product, onBack }) {
 
   // You May Also Like (catalog favorites from same category without duplicating Complete Look)
   const relatedProducts = useMemo(() => {
+    if (!product) return [];
     const excludeIds = new Set([
       product.product_id,
       ...completeLookItems.map((item) => item.product.product_id),
@@ -195,7 +189,71 @@ export default function ProductDetailPage({ product, onBack }) {
       (p) => !excludeIds.has(p.product_id) && !sameCat.some((s) => s.product_id === p.product_id)
     );
     return [...sameCat, ...others].slice(0, 4);
-  }, [product.product_id, product.category_id, products, completeLookItems]);
+  }, [product?.product_id, product?.category_id, products, completeLookItems]);
+
+  // Extract customer's last purchased item from orders or local storage
+  const lastOrderedItem = useMemo(() => {
+    if (orders && orders.length > 0) {
+      const sorted = [...orders].sort((a, b) => {
+        const tB = new Date(b.created_at || b.date || 0).getTime();
+        const tA = new Date(a.created_at || a.date || 0).getTime();
+        return tB - tA;
+      });
+      for (const ord of sorted) {
+        if (ord.items && ord.items.length > 0) {
+          return ord.items[0];
+        }
+      }
+    }
+    if (lastPlacedOrder && lastPlacedOrder.items && lastPlacedOrder.items.length > 0) {
+      return lastPlacedOrder.items[0];
+    }
+    const localLast = orderService.getLastOrder();
+    if (localLast && localLast.items && localLast.items.length > 0) {
+      return localLast.items[0];
+    }
+    return null;
+  }, [orders, lastPlacedOrder]);
+
+  // Full product object of the customer's last ordered item (for picture and matching)
+  const fullLastOrderedProduct = useMemo(() => {
+    if (!lastOrderedItem) return null;
+    const pId = Number(lastOrderedItem.product_id || lastOrderedItem.id);
+    let found = (products || []).find((p) => p.product_id === pId);
+    if (!found) {
+      const name = (lastOrderedItem.product_name || lastOrderedItem.name || '').toLowerCase().trim();
+      if (name) {
+        found = (products || []).find((p) => (p.product_name || '').toLowerCase().trim() === name);
+      }
+    }
+    return (
+      found || {
+        product_id: pId || 0,
+        product_name: lastOrderedItem.product_name || lastOrderedItem.name || 'Recent Purchase',
+        image: lastOrderedItem.image || (lastOrderedItem.images && lastOrderedItem.images[0]) || '',
+        price: lastOrderedItem.price,
+        category: lastOrderedItem.category || '',
+        sub_category: lastOrderedItem.sub_category || '',
+      }
+    );
+  }, [lastOrderedItem, products]);
+
+  // Check if current product matches best or looks good with last ordered product
+  const suitsLastOrderCheck = useMemo(() => {
+    if (!product || !fullLastOrderedProduct) return { suits: false, reason: '' };
+    return checkSuitsWithProduct(product, fullLastOrderedProduct, products || []);
+  }, [product, fullLastOrderedProduct, products]);
+
+  if (!product) {
+    return (
+      <div className="container-wide" style={{ padding: '4rem 1rem', textAlign: 'center' }}>
+        <h2>Product not found</h2>
+        <button className="btn btn-primary" onClick={onBack} style={{ marginTop: '1rem' }}>
+          <ArrowLeft size={16} /> Return to Shop
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="product-detail-page-wrapper" style={{ backgroundColor: '#F8FAFC', minHeight: '100vh', paddingBottom: '4rem' }}>
@@ -257,16 +315,36 @@ export default function ProductDetailPage({ product, onBack }) {
               />
 
               {/* Overlays / Badges */}
-              <div style={{ position: 'absolute', top: '16px', left: '16px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                <span className="badge badge-blue">{product.category_name || 'Men'}</span>
-                {product.is_bestseller && <span className="badge badge-yellow">★ Bestseller</span>}
-                {discountPercent > 0 && <span className="badge" style={{ background: '#EF4444', color: '#FFFFFF' }}>{discountPercent}% OFF</span>}
-              </div>
+              {product.caption ? (
+                <div style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', flexDirection: 'column', gap: '6px', zIndex: 3 }}>
+                  <span className={`caption-badge ${
+                    product.caption === 'Bestseller' ? 'caption-yellow' :
+                    product.caption === 'Hot Sale' ? 'caption-red' :
+                    product.caption === 'Price Drop' ? 'caption-green' :
+                    product.caption === 'New Arrival' ? 'caption-blue' :
+                    product.caption === 'Trending' ? 'caption-purple' :
+                    product.caption === 'Limited Edition' ? 'caption-gold' :
+                    'caption-yellow'
+                  }`}>
+                    {product.caption === 'Bestseller' ? '★ Bestseller' :
+                     product.caption === 'Hot Sale' ? '🔥 Hot Sale' :
+                     product.caption === 'Price Drop' ? '💰 Price Drop' :
+                     product.caption === 'New Arrival' ? '🆕 New Arrival' :
+                     product.caption === 'Trending' ? '📈 Trending' :
+                     product.caption === 'Limited Edition' ? '💎 Limited Edition' :
+                     product.caption}
+                  </span>
+                </div>
+              ) : product.is_bestseller && (
+                <div style={{ position: 'absolute', top: '16px', right: '16px', display: 'flex', flexDirection: 'column', gap: '6px', zIndex: 3 }}>
+                  <span className="caption-badge caption-yellow">★ Bestseller</span>
+                </div>
+              )}
 
               <button
                 className={`card-wishlist-btn ${isFavorited ? 'active' : ''}`}
                 onClick={() => toggleWishlist(product)}
-                style={{ position: 'absolute', top: '16px', right: '16px' }}
+                style={{ position: 'absolute', top: '16px', left: '16px' }}
                 title="Save to Wishlist"
               >
                 <Heart size={20} fill={isFavorited ? '#EF4444' : 'none'} color={isFavorited ? '#EF4444' : '#1E293B'} />
@@ -322,26 +400,20 @@ export default function ProductDetailPage({ product, onBack }) {
           {/* Right Column: Purchasing & Product Details */}
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             {/* Meta Tags */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
-              <span style={{ fontSize: '0.75rem', fontWeight: 700, background: '#F1F5F9', color: 'var(--dark-600)', padding: '2px 8px', borderRadius: '4px', fontFamily: 'var(--font-family-mono)' }}>
-                SKU: {product.sku || `BNB-${product.product_id}`}
-              </span>
-              {product.base && (
-                <span className="badge badge-blue" style={{ fontSize: '0.75rem', padding: '2px 8px' }}>
-                  Base: {product.base}
-                </span>
-              )}
-              {(product.type || product.shirt_type || product.sleeves) && (
-                <span className="badge badge-yellow" style={{ fontSize: '0.75rem', padding: '2px 8px' }}>
-                  {product.type || product.shirt_type || product.sleeves}
-                </span>
-              )}
-              {product.sleeve_type && (
-                <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '4px' }}>
-                  {product.sleeve_type}
-                </span>
-              )}
-            </div>
+            {(product.type || product.shirt_type || product.sleeves || product.sleeve_type) && (
+              <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem', flexWrap: 'wrap' }}>
+                {(product.type || product.shirt_type || product.sleeves) && (
+                  <span className="badge badge-yellow" style={{ fontSize: '0.75rem', padding: '2px 8px' }}>
+                    {product.type || product.shirt_type || product.sleeves}
+                  </span>
+                )}
+                {product.sleeve_type && (
+                  <span style={{ fontSize: '0.75rem', fontWeight: 600, color: '#475569', background: '#e2e8f0', padding: '2px 8px', borderRadius: '4px' }}>
+                    {product.sleeve_type}
+                  </span>
+                )}
+              </div>
+            )}
 
             {/* Product Title */}
             <h1
@@ -387,20 +459,57 @@ export default function ProductDetailPage({ product, onBack }) {
               <span style={{ fontFamily: 'var(--font-display)', fontSize: '2.25rem', fontWeight: 800, color: 'var(--dark-950)' }}>
                 ₹{Math.round(product.price)}
               </span>
-              {product.original_price && (
-                <span style={{ textDecoration: 'line-through', color: 'var(--dark-400)', fontSize: '1.2rem', fontWeight: 600 }}>
-                  ₹{Math.round(product.original_price)}
-                </span>
-              )}
-              {discountPercent > 0 && (
-                <span style={{ background: '#DCFCE7', color: '#15803D', fontWeight: 800, fontSize: '0.875rem', padding: '3px 10px', borderRadius: '6px' }}>
-                  Save {discountPercent}%
-                </span>
-              )}
               <span style={{ fontSize: '0.75rem', color: 'var(--dark-400)', marginLeft: 'auto' }}>
                 Inclusive of all taxes
               </span>
             </div>
+
+            {/* Simple Reminder: Suits with Last Order */}
+            {suitsLastOrderCheck.suits && fullLastOrderedProduct && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '10px',
+                  padding: '7px 12px',
+                  background: '#F0FDF4',
+                  border: '1px solid #BBF7D0',
+                  borderRadius: '8px',
+                  marginBottom: '1.25rem',
+                  cursor: 'pointer',
+                  width: 'fit-content',
+                  maxWidth: '100%',
+                }}
+                onClick={() => handleOpenProduct(fullLastOrderedProduct)}
+                title="View your last ordered item"
+              >
+                <img
+                  src={
+                    fullLastOrderedProduct.image ||
+                    fullLastOrderedProduct.images?.[0] ||
+                    'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=200&auto=format&fit=crop&q=80'
+                  }
+                  alt="Last order"
+                  style={{
+                    width: '36px',
+                    height: '36px',
+                    objectFit: 'cover',
+                    borderRadius: '6px',
+                    border: '1px solid #86EFAC',
+                    flexShrink: 0,
+                  }}
+                  onError={(e) => {
+                    e.target.onerror = null;
+                    e.target.src =
+                      'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=200&auto=format&fit=crop&q=80';
+                  }}
+                />
+                <span style={{ fontSize: '0.875rem', fontWeight: 600, color: '#166534', display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+                  <span>This suits with your Last order</span>
+                  <CuteAIRobot size={22} variant="approve" />
+                </span>
+              </div>
+            )}
 
             {/* Color Selector */}
             {availableColors.length > 0 && (
@@ -469,7 +578,6 @@ export default function ProductDetailPage({ product, onBack }) {
                 <div style={{ display: 'flex', gap: '0.6rem', flexWrap: 'wrap' }}>
                   {activeSizes.map((sz) => {
                     const isSelected = sz === selectedSize;
-                    const stockNum = product.size_stock?.[sz];
                     return (
                       <button
                         key={sz}
@@ -490,11 +598,6 @@ export default function ProductDetailPage({ product, onBack }) {
                         }}
                       >
                         <span>{sz}</span>
-                        {stockNum !== undefined && (
-                          <span style={{ fontSize: '0.7rem', color: isSelected ? 'var(--primary-600)' : '#64748B' }}>
-                            ({stockNum})
-                          </span>
-                        )}
                       </button>
                     );
                   })}

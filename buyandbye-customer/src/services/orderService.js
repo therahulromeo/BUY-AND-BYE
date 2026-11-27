@@ -136,10 +136,17 @@ export const orderService = {
   },
 
   /**
-   * Verify OTP received on customer email
+   * Verify OTP received on customer email (Max 3 attempts)
    */
   async verifyEmailOtp(email, otp) {
     return api.post('/auth/customer/verify-otp', { email, otp });
+  },
+
+  /**
+   * Check whether email or phone is already registered with another account in database
+   */
+  async checkDuplicateAccount(email, phone) {
+    return api.post('/auth/customer/check-duplicate', { email, phone });
   },
 
   /**

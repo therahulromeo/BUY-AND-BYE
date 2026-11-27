@@ -19,6 +19,8 @@ export default function CheckoutModal({ onOrderSuccess }) {
     cartTotal,
     appliedCoupon,
     clearCart,
+    customerProfile,
+    saveCustomerProfile,
   } = useStore();
 
   const { showToast } = useToast();
@@ -26,17 +28,34 @@ export default function CheckoutModal({ onOrderSuccess }) {
   const [step, setStep] = useState(1); // 1: Shipping & Customer, 2: Payment
   const [submitting, setSubmitting] = useState(false);
 
-  // Form Fields
-  const [formData, setFormData] = useState({
-    name: 'Rahul Sharma',
-    email: 'rahul.s@gmail.com',
-    phone: '+91 98401 23456',
-    street: '12, Cathedral Road',
-    apartment: 'Apartment 4B, Emerald Heights',
-    city: 'Chennai',
-    state: 'Tamil Nadu',
-    postal_code: '600086',
-  });
+  // Form Fields - Prefilled with logged in customer profile when available
+  const [formData, setFormData] = useState(() => ({
+    name: customerProfile?.name || 'Rahul Sharma',
+    email: customerProfile?.email || 'rahul.s@gmail.com',
+    phone: customerProfile?.phone || '+91 98401 23456',
+    street: customerProfile?.street || '12, Cathedral Road',
+    apartment: customerProfile?.apartment || 'Apartment 4B, Emerald Heights',
+    city: customerProfile?.city || 'Chennai',
+    state: customerProfile?.state || 'Tamil Nadu',
+    postal_code: customerProfile?.postal_code || '600086',
+  }));
+
+  // Sync form data whenever checkout opens or customer profile updates
+  React.useEffect(() => {
+    if (checkoutOpen && customerProfile) {
+      setFormData((prev) => ({
+        ...prev,
+        name: customerProfile.name || prev.name || '',
+        email: customerProfile.email || prev.email || '',
+        phone: customerProfile.phone || prev.phone || '',
+        street: customerProfile.street || prev.street || '',
+        apartment: customerProfile.apartment || prev.apartment || '',
+        city: customerProfile.city || prev.city || 'Chennai',
+        state: customerProfile.state || prev.state || 'Tamil Nadu',
+        postal_code: customerProfile.postal_code || prev.postal_code || '',
+      }));
+    }
+  }, [checkoutOpen, customerProfile]);
 
   const [paymentMethod, setPaymentMethod] = useState('UPI (Google Pay / PhonePe)');
 
@@ -81,6 +100,22 @@ export default function CheckoutModal({ onOrderSuccess }) {
       };
 
       const result = await orderService.placeOrder(payload);
+
+      // Collect and save shipping address & phone to customer profile if user is logged in
+      if (customerProfile && saveCustomerProfile) {
+        saveCustomerProfile({
+          ...customerProfile,
+          name: formData.name.trim() || customerProfile.name,
+          phone: formData.phone.trim() || customerProfile.phone,
+          email: formData.email.trim() || customerProfile.email,
+          street: formData.street.trim() || customerProfile.street,
+          apartment: formData.apartment ? formData.apartment.trim() : customerProfile.apartment,
+          city: formData.city.trim() || customerProfile.city,
+          state: formData.state.trim() || customerProfile.state,
+          postal_code: formData.postal_code.trim() || customerProfile.postal_code,
+          updatedAt: new Date().toISOString(),
+        });
+      }
 
       // Trigger Confetti Celebration!
       try {

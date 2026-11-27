@@ -52,6 +52,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   color: var(--dark-600);
   cursor: pointer;
   transition: all var(--transition-fast);

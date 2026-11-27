@@ -56,8 +56,16 @@ const compressAndReadImage = (file, maxWidth = 1200, maxHeight = 1200, quality =
         }
 
         ctx.drawImage(img, 0, 0, width, height);
-        const format = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-        const dataUrl = canvas.toDataURL(format, format === 'image/jpeg' ? quality : undefined);
+        const webpDataUrl = canvas.toDataURL('image/webp', quality);
+        if (webpDataUrl && webpDataUrl.startsWith('data:image/webp')) {
+          resolve(webpDataUrl);
+          return;
+        }
+        const fallbackFormat = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+        const dataUrl = canvas.toDataURL(
+          fallbackFormat,
+          fallbackFormat === 'image/jpeg' ? quality : undefined
+        );
         resolve(dataUrl);
       };
       img.onerror = () => resolve(event.target.result);

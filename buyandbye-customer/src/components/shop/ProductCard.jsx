@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { Star, Heart, ShoppingBag, Eye, Zap } from 'lucide-react';
 
@@ -13,10 +13,46 @@ export default function ProductCard({ product }) {
     setSelectedProduct,
   } = useStore();
 
+  const cardRef = useRef(null);
+  const imgRef = useRef(null);
+  const [isVisible, setIsVisible] = useState(false);
+  const [imgLoaded, setImgLoaded] = useState(false);
+
+  useEffect(() => {
+    const el = cardRef.current;
+    if (!el) return;
+
+    if (typeof IntersectionObserver === 'undefined') {
+      setIsVisible(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) {
+            setIsVisible(true);
+            observer.unobserve(entry.target);
+          }
+        });
+      },
+      {
+        threshold: 0.08,
+        rootMargin: '0px 0px -24px 0px',
+      }
+    );
+
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (imgRef.current && imgRef.current.complete) {
+      setImgLoaded(true);
+    }
+  }, [product.image]);
+
   const isFavorited = isInWishlist(product.product_id);
-  const discountPercent = product.original_price
-    ? Math.round(((product.original_price - product.price) / product.original_price) * 100)
-    : 0;
 
   const handleOpenProduct = (e) => {
     e?.stopPropagation();
@@ -39,25 +75,50 @@ export default function ProductCard({ product }) {
   };
 
   return (
-    <div className="product-card" onClick={handleOpenProduct} style={{ cursor: 'pointer' }}>
-      {/* Image & Action Overlays */}
-      <div className="product-img-box" onClick={handleOpenProduct}>
-        <img
-          src={product.image}
-          alt={product.product_name}
-          className="product-img"
-          loading="lazy"
-        />
+    <div
+      ref={cardRef}
+      className={`product-card-reveal ${isVisible ? 'is-visible' : ''}`}
+    >
+      <div className="product-card" onClick={handleOpenProduct} style={{ cursor: 'pointer' }}>
+        {/* Image & Action Overlays */}
+        <div className="product-img-box" onClick={handleOpenProduct}>
+          <img
+            ref={imgRef}
+            src={product.image}
+            alt={product.product_name}
+            className={`product-img ${imgLoaded || !product.image ? 'is-loaded' : ''}`}
+            loading="lazy"
+            onLoad={() => setImgLoaded(true)}
+            onError={() => setImgLoaded(true)}
+          />
 
-        {/* Badges */}
-        <div className="badge-tag-wrap">
-          {product.is_bestseller && (
-            <span className="badge badge-yellow">★ Bestseller</span>
-          )}
-          {discountPercent > 0 && (
-            <span className="badge badge-blue">{discountPercent}% OFF</span>
-          )}
-        </div>
+        {/* Caption Badge - Top Right */}
+        {product.caption && (
+          <div className="caption-badge-wrap">
+            <span className={`caption-badge ${
+              product.caption === 'Bestseller' ? 'caption-yellow' :
+              product.caption === 'Hot Sale' ? 'caption-red' :
+              product.caption === 'Price Drop' ? 'caption-green' :
+              product.caption === 'New Arrival' ? 'caption-blue' :
+              product.caption === 'Trending' ? 'caption-purple' :
+              product.caption === 'Limited Edition' ? 'caption-gold' :
+              'caption-yellow'
+            }`}>
+              {product.caption === 'Bestseller' ? '★ Bestseller' :
+               product.caption === 'Hot Sale' ? '🔥 Hot Sale' :
+               product.caption === 'Price Drop' ? '💰 Price Drop' :
+               product.caption === 'New Arrival' ? '🆕 New Arrival' :
+               product.caption === 'Trending' ? '📈 Trending' :
+               product.caption === 'Limited Edition' ? '💎 Limited Edition' :
+               product.caption}
+            </span>
+          </div>
+        )}
+        {!product.caption && product.is_bestseller && (
+          <div className="caption-badge-wrap">
+            <span className="caption-badge caption-yellow">★ Bestseller</span>
+          </div>
+        )}
 
         {/* Wishlist Heart */}
         <button
@@ -97,10 +158,6 @@ export default function ProductCard({ product }) {
       {/* Product Content */}
       <div className="product-content">
         <div className="product-meta-row">
-          <span className="product-category-label">
-            {product.base || product.category_name || 'Shirt'}
-            {product.type ? ` ➔ ${product.type}` : ''}
-          </span>
           <div className="product-rating-box">
             <Star size={13} fill="var(--yellow-500)" color="var(--yellow-500)" />
             <span>{product.rating || '4.8'}</span>
@@ -126,12 +183,6 @@ export default function ProductCard({ product }) {
         {/* Pricing */}
         <div className="product-pricing-row">
           <span className="price-current">₹{Math.round(product.price)}</span>
-          {product.original_price && (
-            <span className="price-original">₹{Math.round(product.original_price)}</span>
-          )}
-          {discountPercent > 0 && (
-            <span className="price-discount">{discountPercent}% OFF</span>
-          )}
         </div>
 
         {/* Stock Alert */}
@@ -150,6 +201,7 @@ export default function ProductCard({ product }) {
           <ShoppingBag size={14} /> Add to Bag
         </button>
       </div>
+    </div>
     </div>
   );
 }

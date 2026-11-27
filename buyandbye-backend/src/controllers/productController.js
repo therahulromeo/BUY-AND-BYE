@@ -185,7 +185,7 @@ export const productController = {
   async adjustStock(req, res, next) {
     try {
       const { id } = req.params;
-      const { quantity, type = 'ADD', reason = '' } = req.body;
+      const { quantity, type = 'ADD', reason = '', caption } = req.body;
 
       if (quantity === undefined || isNaN(Number(quantity))) {
         return res.status(400).json({ success: false, message: 'Valid quantity number is required.' });
@@ -195,6 +195,7 @@ export const productController = {
         quantity,
         type,
         reason,
+        caption,
         user: req.user?.username || 'Admin',
       });
 

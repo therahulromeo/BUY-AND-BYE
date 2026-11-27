@@ -3,6 +3,12 @@ import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import { aiService } from '../../services/aiService';
 import { orderService } from '../../services/orderService';
+import {
+  getGarmentType,
+  getFormality,
+  getShoeType,
+  isShoeCompatibleWithTop,
+} from '../../services/styleMatching';
 import CuteAIRobot from '../common/CuteAIRobot';
 import {
   Send,
@@ -79,31 +85,12 @@ const CLIENT_COLOR_PAIRS = {
 };
 
 function getClientFormality(p) {
-  const name = String(p?.product_name || p?.name || '').toLowerCase();
-  const sub = String(p?.sub_category || '').toLowerCase();
-  if (
-    name.includes('formal') ||
-    sub.includes('formal') ||
-    name.includes('cotton') ||
-    sub.includes('cotton') ||
-    name.includes('bata') ||
-    name.includes('oxford') ||
-    name.includes('sonata')
-  ) {
-    return 'formal';
-  }
-  return 'casual';
+  const form = getFormality(p);
+  return form === 'checked' ? 'casual' : form;
 }
 
 function getClientGarmentType(p) {
-  const name = String(p?.product_name || p?.name || '').toLowerCase();
-  const cat = String(p?.category || '').toLowerCase();
-  const sub = String(p?.sub_category || '').toLowerCase();
-  if (cat.includes('shirt') || sub.includes('shirt') || name.includes('shirt') || name.includes('tee') || name.includes('t-shirt')) return 'top';
-  if (cat.includes('pant') || sub.includes('pant') || name.includes('pant') || name.includes('jean') || name.includes('track')) return 'bottom';
-  if (cat.includes('shoe') || sub.includes('shoe') || name.includes('shoe') || name.includes('sneaker')) return 'shoes';
-  if (cat.includes('accessor') || sub.includes('watch') || name.includes('watch')) return 'watch';
-  return 'top';
+  return getGarmentType(p);
 }
 
 /**
@@ -128,7 +115,7 @@ function generateDatabaseColorTheoryFallback(query, { products = [], wishlist = 
     const targetWishlist = (wishlist || []).slice(-5);
     if (targetWishlist.length === 0) {
       return {
-        reply: 'Your wishlist is currently empty! Heart items in the store and tap WISHLIST COMBO for instant matching pairs.',
+        reply: 'Wishlist is Empty - Add products for Matching done',
         products: [],
         wishlistPairs: [],
         suggestedPrompts: ['Casual wear combo', 'Office wear combo', 'Party wear combo'],
@@ -148,12 +135,29 @@ function generateDatabaseColorTheoryFallback(query, { products = [], wishlist = 
 
       const pairedColors = CLIENT_COLOR_PAIRS[wColor] || ['black', 'white', 'grey', 'blue'];
 
+      const wName = String(fullW.product_name || fullW.name || '').toLowerCase();
+      const wSub = String(fullW.sub_category || '').toLowerCase();
+      const isTargetShirt = wType === 'top' && !wName.includes('t-shirt') && !wName.includes('tee') && !wSub.includes('round') && !wSub.includes('polo') && !wSub.includes('oversized');
+      const isTargetOversizedBottom = wType === 'bottom' && (wName.includes('oversized') || wName.includes('track') || wSub.includes('track') || wSub.includes('oversized'));
+
       // Find best candidate from rest of products using colour theory
       const candidates = restOfProducts.filter(
-        (p) =>
-          !usedIds.has(p.product_id) &&
-          getClientGarmentType(p) === neededType &&
-          getClientFormality(p) === wForm
+        (p) => {
+          if (usedIds.has(p.product_id)) return false;
+          if (getClientGarmentType(p) !== neededType) return false;
+          if (getClientFormality(p) !== wForm) return false;
+
+          const pName = String(p.product_name || p.name || '').toLowerCase();
+          const pSub = String(p.sub_category || '').toLowerCase();
+          const pIsOversizedBottom = pName.includes('oversized') || pName.includes('track') || pSub.includes('track') || pSub.includes('oversized');
+          const pIsShirt = !pName.includes('t-shirt') && !pName.includes('tee') && !pSub.includes('round') && !pSub.includes('polo') && !pSub.includes('oversized');
+
+          // Strictly don't prefer oversized pants for shirts; only for T-shirts and hoodies
+          if (isTargetShirt && pIsOversizedBottom) return false;
+          if (isTargetOversizedBottom && pIsShirt) return false;
+
+          return true;
+        }
       );
 
       const matchedProd =
@@ -179,8 +183,167 @@ function generateDatabaseColorTheoryFallback(query, { products = [], wishlist = 
     };
   }
 
+  // 1b. RETURNING BUYER ANCHOR (Welcome state or empty query)
+  if (!lower && lastPurchasedItem) {
+    const pId = Number(lastPurchasedItem.product_id || 0);
+    const fullLast = products.find((p) => p.product_id === pId) || lastPurchasedItem;
+    const targetType = getClientGarmentType(fullLast);
+    const targetFormality = getClientFormality(fullLast);
+    const targetColor = String(fullLast.color || '').toLowerCase();
+    const neededType = targetType === 'top' ? 'bottom' : 'top';
+    const pairedColors = CLIENT_COLOR_PAIRS[targetColor] || ['black', 'white', 'grey', 'blue'];
+
+    const targetName = String(fullLast.product_name || fullLast.name || '').toLowerCase();
+    const targetSub = String(fullLast.sub_category || '').toLowerCase();
+    const isTargetShirt = targetType === 'top' && !targetName.includes('t-shirt') && !targetName.includes('tee') && !targetSub.includes('round') && !targetSub.includes('polo') && !targetSub.includes('oversized');
+    const isTargetOversizedBottom = targetType === 'bottom' && (targetName.includes('oversized') || targetName.includes('track') || targetSub.includes('track') || targetSub.includes('oversized'));
+
+    const candidates = restOfProducts.filter((p) => {
+      if (p.product_id === pId) return false;
+      if (getClientGarmentType(p) !== neededType) return false;
+
+      if (targetType === 'shoes' && neededType === 'top') {
+        return isShoeCompatibleWithTop(fullLast, p);
+      }
+
+      if (getClientFormality(p) !== targetFormality) return false;
+
+      const pName = String(p.product_name || p.name || '').toLowerCase();
+      const pSub = String(p.sub_category || '').toLowerCase();
+      const pIsOversizedBottom = pName.includes('oversized') || pName.includes('track') || pSub.includes('track') || pSub.includes('oversized');
+      const pIsShirt = !pName.includes('t-shirt') && !pName.includes('tee') && !pSub.includes('round') && !pSub.includes('polo') && !pSub.includes('oversized');
+
+      // Strictly don't prefer oversized pants for shirts; only for T-shirts and hoodies
+      if (isTargetShirt && pIsOversizedBottom) return false;
+      if (isTargetOversizedBottom && pIsShirt) return false;
+
+      // Formal shirts strictly ONLY with formal pants (no jeans)
+      const isTargetFormalShirt = targetType === 'top' && targetFormality === 'formal';
+      const isCandJean = pName.includes('jean') || pSub.includes('jean');
+      if (isTargetFormalShirt && isCandJean) return false;
+
+      return true;
+    });
+
+    const chosen = [];
+    for (const p of candidates) {
+      const pColor = String(p.color || '').toLowerCase();
+      if (pairedColors.some((c) => pColor.includes(c))) {
+        chosen.push(p);
+        if (chosen.length >= 2) break;
+      }
+    }
+    for (const p of candidates) {
+      if (!chosen.some((c) => c.product_id === p.product_id)) {
+        chosen.push(p);
+        if (chosen.length >= 2) break;
+      }
+    }
+
+    const isTee = targetName.includes('t-shirt') || targetName.includes('tee') || targetSub.includes('round') || targetSub.includes('polo') || targetSub.includes('oversized');
+    const reply = targetType === 'top'
+      ? `Welcome back! Based on your recent purchase of the **${fullLast.product_name || fullLast.name}**, here are 2 matching ${isTee ? 'pants & jeans' : targetFormality === 'formal' ? 'formal trousers' : 'chinos & jeans'} to pair with your ${isTee ? 't-shirt' : 'shirt'} based on our color matching guide:`
+      : targetType === 'shoes'
+      ? `Welcome back! Based on your recent purchase of the **${fullLast.product_name || fullLast.name}**, here are 2 matching ${getShoeType(fullLast) === 'formal' ? 'polo t-shirts and formal shirts' : 't-shirts and casual shirts'} tailored to pair with them:`
+      : `Welcome back! Based on your recent purchase of the **${fullLast.product_name || fullLast.name}**, here are 2 matching ${targetFormality === 'formal' ? 'formal shirts' : 'casual shirts & t-shirts'} to pair with your pants based on our color matching guide:`;
+
+    return {
+      reply,
+      products: chosen,
+      suggestedPrompts: targetType === 'top'
+        ? ['Cotton pants', 'Baggy jeans', 'WISHLIST COMBO', 'Casual wear combo']
+        : ['Casual shirts', 'White formal shirt', 'WISHLIST COMBO', 'Office wear combo'],
+      hasAnchoredLastOrder: true,
+    };
+  }
+
+  // 1.5 DIRECT CATEGORY SEARCHES (Shirts, T-Shirts, Pants, Watches, Shoes — never trigger combos or matching text)
+  const isPairingQuery =
+    /\b(?:matching|pair(?:s|ed|ing)?\s+(?:with|for)|goes\s+with|go\s+with|suit(?:s)?\s+(?:with|for)|to\s+match)\b/i.test(lower) ||
+    /\b(?:for|with)\s+(?:this|it|that)\b/i.test(lower);
+  const isComboQuery =
+    /(office\s*wear|officewear|work\s*wear|formal\s*wear|party\s*wear|partywear|casual\s*wear|casualwear|combo|combination|outfit|full\s*look|complete\s*look|fresh\s*combo|different\s*combo|another\s*combo)/i.test(
+      lower
+    );
+
+  if (!isPairingQuery && !isComboQuery) {
+    const wantsShoes = /(shoe|shoes|sneaker|sneakers|footwear|loafer|oxford|jordan)/i.test(lower);
+    const wantsWatch = /(watch|watches|analog)/i.test(lower);
+    const wantsTee = /(t-shirt|tshirt|t shirt|tee|tees|polo|hoodie)/i.test(lower);
+    const wantsShirt = !wantsTee && /(shirt|shirts)/i.test(lower);
+    const wantsPants = /(pant|pants|jean|jeans|trouser|trousers|chino|chinos|cargo|track)/i.test(lower);
+
+    if (wantsShoes || wantsWatch || wantsTee || wantsShirt || wantsPants) {
+      let matched = restOfProducts;
+      if (wantsShoes) {
+        const wantsFormalShoes = /\bformal\b/i.test(lower) && !/\b(?:casual|sneaker|sneakers|jordan)\b/i.test(lower);
+        const wantsCasualShoes = /\b(?:casual|sneaker|sneakers|jordan)\b/i.test(lower);
+        matched = matched.filter((p) => {
+          if (getClientGarmentType(p) !== 'shoes') return false;
+          if (wantsCasualShoes) return getShoeType(p) === 'sneaker';
+          if (wantsFormalShoes) return getShoeType(p) === 'formal';
+          return true;
+        });
+      } else if (wantsWatch) {
+        matched = matched.filter((p) => getClientGarmentType(p) === 'watch');
+      } else if (wantsTee) {
+        matched = matched.filter((p) => {
+          const cat = String(p.category || '').toLowerCase();
+          const sub = String(p.sub_category || '').toLowerCase();
+          const name = String(p.product_name || '').toLowerCase();
+          const isT = cat.includes('t-shirt') || name.includes('t-shirt') || name.includes('tee') || sub.includes('polo');
+          if (!isT) return false;
+          if (/\bpolo\b/i.test(lower)) return sub.includes('polo') || name.includes('polo');
+          return true;
+        });
+      } else if (wantsShirt) {
+        matched = matched.filter((p) => {
+          const cat = String(p.category || '').toLowerCase();
+          if (cat !== 'shirt') return false;
+          if (/\bformal\b/i.test(lower)) return getClientFormality(p) === 'formal';
+          if (/\bcasual\b/i.test(lower)) return getClientFormality(p) === 'casual';
+          return true;
+        });
+      } else if (wantsPants) {
+        matched = matched.filter((p) => getClientGarmentType(p) === 'bottom');
+      }
+
+      const colorWords = ['white', 'black', 'blue', 'navy', 'maroon', 'red', 'pink', 'green', 'grey', 'gray', 'beige', 'brown'];
+      const askedColors = colorWords.filter((c) => lower.includes(c));
+      if (askedColors.length > 0) {
+        const colorFiltered = matched.filter((p) => {
+          const pColor = `${p.color || ''} ${p.product_name || ''}`.toLowerCase();
+          return askedColors.some((c) => pColor.includes(c));
+        });
+        if (colorFiltered.length > 0) matched = colorFiltered;
+      }
+
+      const finalMatched = matched.slice(0, wantsShoes ? 4 : 2);
+      return {
+        reply:
+          finalMatched.length > 0
+            ? `Here are the ${query.trim()} options from our collection:`
+            : `No products available matching "${query.trim()}". Try searching for casual shirts, formal shoes, baggy jeans, or watches!`,
+        products: finalMatched,
+        suggestedPrompts: wantsShoes
+          ? ['Casual shirts', 'T-shirts', 'Office wear combo']
+          : ['Office wear combo', 'Casual wear combo', 'WISHLIST COMBO'],
+      };
+    }
+
+    // Conversational / general message after conversation start: never suggest unsolicited products
+    if (lower) {
+      return {
+        reply:
+          'Ask me for a specific item (like casual shirts, cotton pants, casual shoes, or watches) or ask me what matches a particular product!',
+        products: [],
+        suggestedPrompts: ['Casual shirts', 'Casual shoes', 'Office wear combo', 'WISHLIST COMBO'],
+      };
+    }
+  }
+
   // 2. OCCASION COMBOS
-  const isOffice = /(office|formal|work)/i.test(lower);
+  const isOffice = /(office|formal\s*(?:wear|look|outfit|combo)|work\s*wear)/i.test(lower);
   const isParty = /(party|club|night)/i.test(lower);
 
   const shirts = restOfProducts.filter((p) => getClientGarmentType(p) === 'top');
@@ -188,12 +351,43 @@ function generateDatabaseColorTheoryFallback(query, { products = [], wishlist = 
   const shoes = restOfProducts.filter((p) => getClientGarmentType(p) === 'shoes');
   const watches = restOfProducts.filter((p) => getClientGarmentType(p) === 'watch');
 
+  if (isPairingQuery && !isComboQuery) {
+    const targetProd =
+      (lastPurchasedItem &&
+        (restOfProducts.find((p) => p.product_id === Number(lastPurchasedItem.product_id)) || lastPurchasedItem)) ||
+      shirts[0];
+    if (targetProd) {
+      const tType = getClientGarmentType(targetProd);
+      const tForm = getClientFormality(targetProd);
+      const paired = restOfProducts
+        .filter((p) => {
+          if (p.product_id === targetProd.product_id) return false;
+          const g = getClientGarmentType(p);
+          if (/(shoe|sneaker)/i.test(lower)) {
+            return g === 'shoes' && (tType === 'top' ? isShoeCompatibleWithTop(p, targetProd) : getShoeType(p) === (tForm === 'formal' ? 'formal' : 'sneaker'));
+          }
+          if (/(watch)/i.test(lower)) return g === 'watch';
+          const needed = tType === 'top' ? 'bottom' : 'top';
+          return g === needed && getClientFormality(p) === tForm;
+        })
+        .slice(0, 2);
+      return {
+        reply:
+          paired.length > 0
+            ? `Here are the best matching pieces for **${targetProd.product_name || targetProd.name}**:`
+            : `Ask me for a specific item to pair with your selection!`,
+        products: paired,
+        suggestedPrompts: ['Casual wear combo', 'Office wear combo', 'WISHLIST COMBO'],
+      };
+    }
+  }
+
   if (isOffice) {
     const formalShirts = shirts.filter((p) => getClientFormality(p) === 'formal');
     const formalPants = pants.filter((p) => getClientFormality(p) === 'formal');
     const s = formalShirts[0] || shirts[0];
     const p = formalPants[0] || pants[0];
-    const sh = shoes.find((x) => getClientFormality(x) === 'formal') || shoes[0];
+    const sh = shoes.find((x) => isShoeCompatibleWithTop(x, s)) || shoes.find((x) => getShoeType(x) === 'formal') || shoes[0];
     const w = watches.find((x) => getClientFormality(x) === 'formal') || watches[0];
     return {
       reply: `Here is your complete 4-piece office wear combination from store inventory using color theory: Shirt, Pant, Shoes, and Watch.`,
@@ -205,7 +399,7 @@ function generateDatabaseColorTheoryFallback(query, { products = [], wishlist = 
   if (isParty) {
     const s = shirts.find((p) => String(p.color || '').toLowerCase().includes('maroon') || String(p.color || '').toLowerCase().includes('black')) || shirts[0];
     const p = pants.find((x) => String(x.color || '').toLowerCase().includes('white') || String(x.color || '').toLowerCase().includes('black')) || pants[0];
-    const sh = shoes[0];
+    const sh = shoes.find((x) => isShoeCompatibleWithTop(x, s)) || shoes[0];
     const w = watches[0];
     return {
       reply: `Here is your complete 4-piece partywear combination from store inventory using color theory: Shirt, Pant, Shoes, and Watch.`,
@@ -219,7 +413,7 @@ function generateDatabaseColorTheoryFallback(query, { products = [], wishlist = 
   const casualPants = pants.filter((p) => getClientFormality(p) === 'casual');
   const s = casualShirts.find((x) => x.product_id === 20 || x.product_id === 9) || casualShirts[0] || shirts[0];
   const p = casualPants.find((x) => x.product_id === 7) || casualPants[0] || pants[0];
-  const sh = shoes.find((x) => x.product_id === 13) || shoes[0];
+  const sh = shoes.find((x) => isShoeCompatibleWithTop(x, s)) || shoes.find((x) => getShoeType(x) === 'sneaker') || shoes[0];
   const w = watches.find((x) => x.product_id === 6) || watches[0];
   return {
     reply: `Here is your complete 4-piece casual combination from store inventory using color theory: Shirt, Pant, Shoes, and Watch.`,
@@ -458,6 +652,22 @@ export default function AIStylistPage({ onBack }) {
       options.isWishlistCombo ||
       /(wishlist\s*combo|wishlist|wish\s*list\s*combo|pair(s)?\s*for\s*(my\s*)?wishlist)/i.test(query);
 
+    if (isWishlistQuery && (!wishlist || wishlist.length === 0)) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `assistant-${Date.now()}`,
+          role: 'assistant',
+          text: 'Wishlist is Empty - Add products for Matching done',
+          products: [],
+          wishlistPairs: [],
+          timestamp: new Date(),
+        },
+      ]);
+      setLoading(false);
+      return;
+    }
+
     const isMoreStyleQuery = /(more\s*in\s*this\s*style|similar\s*style|similar\s*types?|more\s*like\s*(this|these|my\s*wishlist)|clothes\s*of\s*similar\s*types?|more\s*styles?)/i.test(query);
 
     let statusTimer = null;
@@ -694,7 +904,7 @@ export default function AIStylistPage({ onBack }) {
 
             {/* Cute AI Robot Mascot in Header */}
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <CuteAIRobot size={34} />
+              <CuteAIRobot size={36} variant="stylist" />
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                   <h2 style={{ fontSize: '1rem', fontWeight: 800, color: '#111827', margin: 0 }}>
@@ -732,7 +942,12 @@ export default function AIStylistPage({ onBack }) {
           {/* Quick Prompts & Wishlist Combo */}
           <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap', alignItems: 'center' }}>
             <button
-              onClick={() => handleSendMessage('WISHLIST COMBO')}
+              onClick={() => {
+                if (!wishlist || wishlist.length === 0) {
+                  showToast('Wishlist is Empty - Add products for Matching done', 'info');
+                }
+                handleSendMessage('WISHLIST COMBO');
+              }}
               disabled={loading}
               title="Suggest matching pairs for your last 5 wishlist products"
               style={{
@@ -881,7 +1096,7 @@ export default function AIStylistPage({ onBack }) {
                         fontSize: '0.75rem',
                       }}
                     >
-                      <CuteAIRobot size={18} /> AI Stylist
+                      <CuteAIRobot size={20} variant="talking" /> AI Stylist
                     </div>
                     {renderFormattedMessage(msg.text)}
                   </div>
@@ -1481,14 +1696,17 @@ export default function AIStylistPage({ onBack }) {
             </div>
           ))}
 
-          {/* Typing Indicator with Live Status Updates */}
+          {/* Typing Indicator with Live Status Updates & Running Robot Backdrop */}
           {loading && (
             <div
               style={{
+                position: 'relative',
+                overflow: 'hidden',
                 display: 'flex',
                 alignItems: 'center',
                 gap: '10px',
-                padding: '10px 16px',
+                padding: '12px 18px',
+                minWidth: '250px',
                 background: '#F8FAFC',
                 borderRadius: '16px',
                 width: 'fit-content',
@@ -1496,8 +1714,12 @@ export default function AIStylistPage({ onBack }) {
                 boxShadow: '0 2px 8px rgba(0,0,0,0.04)',
               }}
             >
-              <CuteAIRobot size={18} />
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+              <div className="ai-loading-runner-track" aria-hidden="true">
+                <div className="ai-loading-runner-bot">
+                  <CuteAIRobot size={42} variant="running" />
+                </div>
+              </div>
+              <div style={{ position: 'relative', zIndex: 1, display: 'flex', flexDirection: 'column', gap: '2px' }}>
                 <span style={{ fontSize: '0.82rem', color: '#1E293B', fontWeight: 700 }}>
                   {loadingStatus}
                 </span>

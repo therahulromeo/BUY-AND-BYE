@@ -1,7 +1,52 @@
 import { orderStore } from '../data/dataStore.js';
 import { sendOrderStatusEmail } from '../services/emailService.js';
 
+const sseClients = new Set();
+
+function broadcastOrderEvent(eventName, payload) {
+  if (sseClients.size === 0) return;
+  const message = `event: ${eventName}\ndata: ${JSON.stringify(payload)}\n\n`;
+  for (const clientRes of sseClients) {
+    try {
+      clientRes.write(message);
+    } catch {
+      sseClients.delete(clientRes);
+    }
+  }
+}
+
 export const orderController = {
+  /**
+   * Real-time Server-Sent Events stream for new customer orders and status updates
+   * GET /api/orders/stream
+   */
+  streamEvents(req, res) {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache, no-transform');
+    res.setHeader('Connection', 'keep-alive');
+    res.setHeader('X-Accel-Buffering', 'no');
+    if (typeof res.flushHeaders === 'function') {
+      res.flushHeaders();
+    }
+
+    res.write(`event: connected\ndata: ${JSON.stringify({ ok: true, timestamp: new Date().toISOString() })}\n\n`);
+    sseClients.add(res);
+
+    const heartbeat = setInterval(() => {
+      try {
+        res.write(': ping\n\n');
+      } catch {
+        clearInterval(heartbeat);
+        sseClients.delete(res);
+      }
+    }, 25000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      sseClients.delete(res);
+    });
+  },
+
   /**
    * Get all orders
    * GET /api/orders
@@ -69,6 +114,7 @@ export const orderController = {
       }
 
       const newOrder = await orderStore.create(req.body);
+      broadcastOrderEvent('new_order', newOrder);
       return res.status(201).json({
         success: true,
         message: 'Order created successfully',
@@ -96,6 +142,7 @@ export const orderController = {
       if (!updated) {
         return res.status(404).json({ success: false, message: `Order with ID ${id} not found.` });
       }
+      broadcastOrderEvent('order_status', updated);
 
       // Notify customer via nodemailer email
       const customerEmail = updated.customer?.email;

@@ -8,6 +8,7 @@ import {
   LogOut,
   AlertTriangle,
   ShoppingBag,
+  ArrowRight,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
@@ -17,6 +18,12 @@ const Topbar = ({
   onOpenMobile,
   notifications = [],
   onClearNotifications,
+  pendingOrdersCount = 0,
+  totalOrdersCount = 0,
+  newOrderCount = 0,
+  newOrderAlertActive = false,
+  latestOrder = null,
+  onOpenOrders,
 }) => {
   const { admin, logout } = useAuth();
   const toast = useToast();
@@ -154,6 +161,69 @@ const Topbar = ({
           />
         </form>
 
+        {/* Quick Customer Orders Button (Live updating -> redirects to /orders) */}
+        <button
+          type="button"
+          onClick={() => (onOpenOrders ? onOpenOrders() : navigate('/orders'))}
+          title={
+            latestOrder
+              ? `Latest: ${latestOrder.order_id} by ${latestOrder.customer?.name || 'Customer'} — Click to open Orders`
+              : 'View customer orders'
+          }
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: '7px',
+            height: '34px',
+            padding: '0 12px',
+            borderRadius: 'var(--radius-full)',
+            border: newOrderAlertActive
+              ? '1.5px solid #22c55e'
+              : pendingOrdersCount > 0
+              ? '1px solid #93c5fd'
+              : '1px solid var(--color-border-default)',
+            backgroundColor: newOrderAlertActive
+              ? '#dcfce7'
+              : pendingOrdersCount > 0
+              ? '#eff6ff'
+              : 'var(--color-bg-subtle)',
+            color: newOrderAlertActive
+              ? '#15803d'
+              : pendingOrdersCount > 0
+              ? '#1d4ed8'
+              : 'var(--color-text-primary)',
+            fontSize: 'var(--font-size-xs)',
+            fontWeight: 700,
+            cursor: 'pointer',
+            whiteSpace: 'nowrap',
+            transition: 'all var(--transition-fast)',
+          }}
+        >
+          <span
+            className={newOrderAlertActive || pendingOrdersCount > 0 ? 'live-order-pulse-dot' : ''}
+            style={{
+              width: '7px',
+              height: '7px',
+              borderRadius: '50%',
+              backgroundColor: newOrderAlertActive
+                ? '#16a34a'
+                : pendingOrdersCount > 0
+                ? '#2563eb'
+                : '#94a3b8',
+              flexShrink: 0,
+            }}
+          />
+          <ShoppingBag size={14} />
+          <span className="topbar-orders-label">
+            {newOrderCount > 0
+              ? `${newOrderCount} New ${newOrderCount === 1 ? 'Order' : 'Orders'}!`
+              : pendingOrdersCount > 0
+              ? `${pendingOrdersCount} Pending Orders`
+              : `Orders (${totalOrdersCount})`}
+          </span>
+          <ArrowRight size={12} />
+        </button>
+
         {/* Notifications Popover */}
         <div ref={notifRef} style={{ position: 'relative' }}>
           <button
@@ -165,22 +235,30 @@ const Topbar = ({
               color: notifDropdownOpen ? 'var(--color-primary)' : 'var(--color-text-secondary)',
               borderRadius: 'var(--radius-full)',
             }}
-            aria-label="Notifications"
+            aria-label="Latest Order Notifications"
           >
             <Bell size={19} />
-            {notifications.length > 0 && (
+            {(newOrderCount > 0 || pendingOrdersCount > 0 || notifications.length > 0) && (
               <span
                 style={{
                   position: 'absolute',
-                  top: '4px',
-                  right: '4px',
-                  width: '8px',
-                  height: '8px',
-                  backgroundColor: 'var(--color-danger)',
-                  borderRadius: '50%',
-                  border: '2px solid #ffffff',
+                  top: '2px',
+                  right: '2px',
+                  minWidth: '16px',
+                  height: '16px',
+                  padding: '0 4px',
+                  backgroundColor: newOrderCount > 0 ? '#16a34a' : 'var(--color-danger)',
+                  color: '#ffffff',
+                  fontSize: '0.625rem',
+                  fontWeight: 700,
+                  lineHeight: '14px',
+                  textAlign: 'center',
+                  borderRadius: '999px',
+                  border: '1.5px solid #ffffff',
                 }}
-              />
+              >
+                {newOrderCount > 0 ? newOrderCount : pendingOrdersCount > 0 ? pendingOrdersCount : notifications.length}
+              </span>
             )}
           </button>
 
@@ -190,7 +268,7 @@ const Topbar = ({
                 position: 'absolute',
                 top: 'calc(100% + 8px)',
                 right: 0,
-                width: '320px',
+                width: '340px',
                 backgroundColor: 'var(--color-bg-surface)',
                 borderRadius: 'var(--radius-lg)',
                 boxShadow: 'var(--shadow-xl)',
@@ -210,7 +288,7 @@ const Topbar = ({
                 }}
               >
                 <span style={{ fontSize: 'var(--font-size-sm)', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                  Notifications
+                  Latest Customer Orders
                 </span>
                 {notifications.length > 0 && (
                   <button
@@ -224,7 +302,7 @@ const Topbar = ({
                       cursor: 'pointer',
                     }}
                   >
-                    Clear all
+                    Clear alerts
                   </button>
                 )}
               </div>
@@ -232,15 +310,19 @@ const Topbar = ({
               <div style={{ maxHeight: '320px', overflowY: 'auto' }}>
                 {notifications.length === 0 ? (
                   <div style={{ padding: 'var(--spacing-6)', textAlign: 'center', color: 'var(--color-text-muted)', fontSize: 'var(--font-size-xs)' }}>
-                    No new notifications
+                    No customer orders yet
                   </div>
                 ) : (
                   notifications.map((item, idx) => (
                     <div
-                      key={idx}
+                      key={item.orderId || idx}
                       onClick={() => {
                         setNotifDropdownOpen(false);
-                        if (item.link) navigate(item.link);
+                        if (item.type === 'order' && onOpenOrders) {
+                          onOpenOrders();
+                        } else if (item.link) {
+                          navigate(item.link);
+                        }
                       }}
                       style={{
                         padding: 'var(--spacing-3) var(--spacing-4)',
@@ -248,20 +330,29 @@ const Topbar = ({
                         display: 'flex',
                         gap: 'var(--spacing-3)',
                         alignItems: 'flex-start',
+                        backgroundColor: item.isLatest ? '#f0fdf4' : 'transparent',
                         cursor: 'pointer',
                         transition: 'background-color var(--transition-fast)',
                       }}
                       onMouseEnter={(e) => (e.currentTarget.style.backgroundColor = 'var(--color-bg-subtle)')}
-                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = 'transparent')}
+                      onMouseLeave={(e) => (e.currentTarget.style.backgroundColor = item.isLatest ? '#f0fdf4' : 'transparent')}
                     >
                       <div
                         style={{
                           padding: '6px',
                           borderRadius: 'var(--radius-md)',
                           backgroundColor:
-                            item.type === 'stock' ? 'var(--color-warning-bg)' : 'var(--color-info-bg)',
+                            item.type === 'stock'
+                              ? 'var(--color-warning-bg)'
+                              : item.isLatest
+                              ? '#dcfce7'
+                              : 'var(--color-info-bg)',
                           color:
-                            item.type === 'stock' ? 'var(--color-warning-text)' : 'var(--color-info-text)',
+                            item.type === 'stock'
+                              ? 'var(--color-warning-text)'
+                              : item.isLatest
+                              ? '#15803d'
+                              : 'var(--color-info-text)',
                           flexShrink: 0,
                           marginTop: '2px',
                         }}
@@ -282,6 +373,42 @@ const Topbar = ({
                     </div>
                   ))
                 )}
+              </div>
+
+              <div
+                style={{
+                  padding: '8px var(--spacing-4)',
+                  borderTop: '1px solid var(--color-border-default)',
+                  backgroundColor: 'var(--color-bg-subtle)',
+                  textAlign: 'center',
+                }}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    setNotifDropdownOpen(false);
+                    if (onOpenOrders) onOpenOrders();
+                    else navigate('/orders');
+                  }}
+                  style={{
+                    width: '100%',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: '6px',
+                    padding: '6px 10px',
+                    borderRadius: 'var(--radius-md)',
+                    border: 'none',
+                    backgroundColor: '#2563eb',
+                    color: '#ffffff',
+                    fontSize: 'var(--font-size-xs)',
+                    fontWeight: 600,
+                    cursor: 'pointer',
+                  }}
+                >
+                  <span>Go to Orders Page</span>
+                  <ArrowRight size={13} />
+                </button>
               </div>
             </div>
           )}

@@ -65,6 +65,29 @@ const Orders = () => {
   useEffect(() => {
     loadOrders();
     setCurrentPage(1);
+
+    // Constantly sync incoming customer orders while viewing Orders page
+    const refreshQuietly = async () => {
+      try {
+        const data = await orderService.getAll({
+          search,
+          status: statusFilter,
+          paymentStatus: paymentStatusFilter,
+          sortBy: 'date',
+          sortOrder: 'desc',
+        });
+        setOrders(data);
+      } catch {
+        // ignore silent background refresh errors
+      }
+    };
+
+    const intervalId = setInterval(refreshQuietly, 8000);
+    window.addEventListener('buyandbye:orders-updated', refreshQuietly);
+    return () => {
+      clearInterval(intervalId);
+      window.removeEventListener('buyandbye:orders-updated', refreshQuietly);
+    };
   }, [search, statusFilter, paymentStatusFilter]);
 
   const handleStatusChange = async (orderId, newStatus) => {

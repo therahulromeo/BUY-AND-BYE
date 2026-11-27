@@ -5,9 +5,10 @@ import { authenticate } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-// Customer Email OTP Authentication
+// Customer Email OTP Authentication & Account Duplicate Check
 router.post('/customer/send-otp', customerAuthController.sendOtp);
 router.post('/customer/verify-otp', customerAuthController.verifyOtp);
+router.post('/customer/check-duplicate', customerAuthController.checkDuplicate);
 
 // Admin Auth
 router.post('/login', authController.login);

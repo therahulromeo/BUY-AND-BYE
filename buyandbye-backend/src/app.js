@@ -1,8 +1,10 @@
 import express from 'express';
 import cors from 'cors';
+import zlib from 'zlib';
 import { requestLogger } from './middleware/loggerMiddleware.js';
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js';
 import { isMongoConnected } from './config/db.js';
+import { UPLOADS_DIR } from './utils/imageStorage.js';
 
 // Route imports
 import authRoutes from './routes/authRoutes.js';
@@ -31,6 +33,42 @@ app.use(
 // Body parsing
 app.use(express.json({ limit: '10mb' }));
 app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+
+// Lightweight gzip compression for JSON API responses >= 1KB
+app.use((req, res, next) => {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip')) {
+    return next();
+  }
+  const origJson = res.json.bind(res);
+  res.json = (body) => {
+    const jsonStr = JSON.stringify(body);
+    if (jsonStr.length < 1024 || res.headersSent) {
+      return origJson(body);
+    }
+    zlib.gzip(Buffer.from(jsonStr, 'utf8'), (err, compressed) => {
+      if (err || res.headersSent) {
+        return origJson(body);
+      }
+      res.setHeader('Content-Encoding', 'gzip');
+      res.setHeader('Content-Type', 'application/json; charset=utf-8');
+      res.setHeader('Vary', 'Accept-Encoding');
+      return res.send(compressed);
+    });
+    return res;
+  };
+  return next();
+});
+
+// Serve static product images with HTTP caching
+app.use(
+  '/uploads',
+  express.static(UPLOADS_DIR, {
+    maxAge: '7d',
+    etag: true,
+    immutable: true,
+  })
+);
 
 // Logging
 app.use(requestLogger);

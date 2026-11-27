@@ -42,7 +42,7 @@ export default function HeroBanner() {
                 className="btn hero-secondary-btn"
                 onClick={() => scrollToCatalog('formal-shirts')}
               >
-                Formal Shirts @ ₹500
+                Formals @ ₹500
               </button>
               <button
                 className="btn hero-secondary-btn"

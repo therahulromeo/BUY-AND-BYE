@@ -120,6 +120,11 @@ const productSchema = new mongoose.Schema(
       default: 'active',
     },
     image: { type: String, default: '' },
+    caption: {
+      type: String,
+      enum: ['', 'Bestseller', 'Hot Sale', 'Price Drop', 'New Arrival', 'Trending', 'Limited Edition'],
+      default: '',
+    },
   },
   {
     timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' },

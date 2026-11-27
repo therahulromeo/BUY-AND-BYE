@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { Search, X, Heart, ShoppingBag, Package, Menu, SlidersHorizontal, User } from 'lucide-react';
+import CuteAIRobot from '../common/CuteAIRobot';
 import '../../styles/navbar.css';
 
 export default function Navbar() {
@@ -77,7 +78,16 @@ export default function Navbar() {
 
   const navItems = [
     { id: 'home', label: 'Home', action: handleHomeClick },
-    { id: 'stylist', label: 'AI Stylist ✨', action: handleStylistClick },
+    {
+      id: 'stylist',
+      label: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
+          <CuteAIRobot size={22} variant="wave" />
+          <span>AI Stylist</span>
+        </span>
+      ),
+      action: handleStylistClick,
+    },
     { id: 'trending', label: 'Trending', action: handleTrendingClick },
     { id: 'contact', label: 'Contact us', action: handleContactClick },
     { id: 'reviews', label: 'Reviews', action: handleReviewsClick },
@@ -189,30 +199,22 @@ export default function Navbar() {
 
           {/* Customer Profile / Sign In Button */}
           {customerProfile ? (
-            <button
-              className="action-btn profile-nav-btn"
-              onClick={() => setProfileModalOpen(true)}
-              title={`Logged in as ${customerProfile.name} (${customerProfile.email})`}
-              id="nav-profile-btn"
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '0.45rem 0.85rem',
-                borderRadius: '9999px',
-                border: '1.5px solid #BFDBFE',
-                background: '#EFF6FF',
-                color: '#1D4ED8',
-                fontWeight: 700,
-                fontSize: '0.85rem',
-              }}
-            >
-              <User size={16} />
-              <span className="profile-name-text" style={{ maxWidth: '110px', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {customerProfile.name.split(' ')[0]}
-              </span>
-              <span className="profile-active-indicator" title="Active Account" />
-            </button>
+            (() => {
+              const firstLetter =
+                (customerProfile.name || customerProfile.email || 'A').trim().charAt(0).toUpperCase() || 'A';
+              return (
+                <button
+                  className="action-btn profile-nav-btn profile-nav-avatar"
+                  onClick={() => setProfileModalOpen(true)}
+                  title={`Logged in as ${customerProfile.name} (${customerProfile.email})`}
+                  aria-label={`Account: ${customerProfile.name}`}
+                  id="nav-profile-btn"
+                >
+                  <span className="profile-initial-letter">{firstLetter}</span>
+                  <span className="profile-active-indicator" title="Active Account" />
+                </button>
+              );
+            })()
           ) : (
             <button
               className="action-btn profile-nav-btn"

@@ -39,6 +39,7 @@ const Inventory = () => {
   const [adjustType, setAdjustType] = useState('ADD'); // 'ADD' | 'SUBTRACT' | 'SET'
   const [adjustQty, setAdjustQty] = useState('');
   const [adjustReason, setAdjustReason] = useState('Received Shipment from Vendor');
+  const [adjustCaption, setAdjustCaption] = useState('');
   const [adjustSubmitting, setAdjustSubmitting] = useState(false);
 
   const loadData = async () => {
@@ -77,6 +78,7 @@ const Inventory = () => {
     setAdjustType('ADD');
     setAdjustQty('');
     setAdjustReason('Received Shipment from Vendor');
+    setAdjustCaption(product.caption || '');
   };
 
   const handleAdjustSubmit = async (e) => {
@@ -92,6 +94,7 @@ const Inventory = () => {
         quantity: parseInt(adjustQty, 10),
         type: adjustType,
         reason: adjustReason,
+        caption: adjustCaption,
         user: 'Vicky (Admin)',
       });
 
@@ -245,6 +248,7 @@ const Inventory = () => {
                         <th>Stock Level</th>
                         <th>Threshold</th>
                         <th>Status</th>
+                        <th>Caption</th>
                         <th>Inventory Valuation</th>
                         <th style={{ textAlign: 'right' }}>Quick Adjust</th>
                       </tr>
@@ -306,6 +310,13 @@ const Inventory = () => {
                             </td>
                             <td>
                               <Badge variant={stockInfo.variant}>{stockInfo.label}</Badge>
+                            </td>
+                            <td>
+                              {p.caption ? (
+                                <Badge variant="info">{p.caption}</Badge>
+                              ) : (
+                                <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-subtle)' }}>—</span>
+                              )}
                             </td>
                             <td>
                               <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>
@@ -570,6 +581,41 @@ const Inventory = () => {
                 <option value="Customer Return Restocked">Customer Return Restocked</option>
                 <option value="Internal Quality Inspection Sample">Internal Quality Inspection Sample</option>
               </select>
+            </div>
+
+            <div className="form-group">
+              <label className="form-label">Product Caption / Badge</label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--spacing-2)' }}>
+                {['', 'Bestseller', 'Hot Sale', 'Price Drop', 'New Arrival', 'Trending', 'Limited Edition'].map((cap) => (
+                  <button
+                    key={cap}
+                    type="button"
+                    onClick={() => setAdjustCaption(cap)}
+                    style={{
+                      padding: '6px 14px',
+                      borderRadius: 'var(--radius-full)',
+                      border: adjustCaption === cap
+                        ? '2px solid var(--color-primary)'
+                        : '1px solid var(--color-border-default)',
+                      backgroundColor: adjustCaption === cap
+                        ? 'var(--color-primary-light)'
+                        : '#ffffff',
+                      color: adjustCaption === cap
+                        ? 'var(--color-primary)'
+                        : 'var(--color-text-secondary)',
+                      fontWeight: 600,
+                      fontSize: 'var(--font-size-xs)',
+                      cursor: 'pointer',
+                      transition: 'all 0.15s ease',
+                    }}
+                  >
+                    {cap === '' ? '✕ None' : cap === 'Bestseller' ? '★ Bestseller' : cap === 'Hot Sale' ? '🔥 Hot Sale' : cap === 'Price Drop' ? '💰 Price Drop' : cap === 'New Arrival' ? '🆕 New Arrival' : cap === 'Trending' ? '📈 Trending' : '💎 Limited Edition'}
+                  </button>
+                ))}
+              </div>
+              <span style={{ fontSize: '0.7rem', color: 'var(--color-text-subtle)', marginTop: '4px', display: 'block' }}>
+                This badge will be visible to customers on the storefront product card.
+              </span>
             </div>
           </form>
         </Modal>

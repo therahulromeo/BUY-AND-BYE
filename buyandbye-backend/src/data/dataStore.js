@@ -13,6 +13,8 @@ import {
   DASHBOARD_ANALYTICS,
 } from './initialData.js';
 import { isMongoConnected } from '../config/db.js';
+import { getVisualShoeType } from '../services/imageClassificationService.js';
+import { saveProductImageToDisk, toPublicImageUrl } from '../utils/imageStorage.js';
 
 import Admin from '../models/Admin.js';
 import Category from '../models/Category.js';
@@ -544,11 +546,16 @@ export function formatProductResponse(p) {
   const category = p.category || p.base || p.category_name || 'Shirt';
   const sub_category = p.sub_category || p.type || p.shirt_type || 'Casual Shirt';
   const color = p.color || (p.colors && p.colors[0]) || '';
+  const shoe_type = getVisualShoeType(p) || p.shoe_type || null;
+  const resolvedImage = toPublicImageUrl(p.image || p.media?.primary_image || '');
   return {
     ...p,
+    image: resolvedImage,
     category,
     sub_category,
     color,
+    ...(shoe_type ? { shoe_type } : {}),
+    caption: p.caption || '',
     // Backward compatibility mirrors for legacy frontend components:
     base: category,
     type: sub_category,
@@ -557,6 +564,24 @@ export function formatProductResponse(p) {
     parent_name: category,
     colors: color ? [color] : [],
   };
+}
+
+// In-memory catalog cache for fast storefront loads (invalidated on any mutation)
+let productCatalogCache = null;
+
+export function invalidateProductCatalogCache() {
+  productCatalogCache = null;
+}
+
+async function getCachedMongoCatalog() {
+  if (productCatalogCache) {
+    return productCatalogCache;
+  }
+  const docs = await Product.find({})
+    .select('-media -ai_metadata -embedding')
+    .lean();
+  productCatalogCache = docs.map(formatProductResponse);
+  return productCatalogCache;
 }
 
 // ==========================================
@@ -574,55 +599,77 @@ export const productStore = {
     sortOrder = 'desc',
   } = {}) {
     if (isMongoConnected()) {
-      const query = {};
+      let list = [...(await getCachedMongoCatalog())];
+
       if (search && search.trim()) {
-        const regex = new RegExp(search.trim(), 'i');
-        query.$or = [{ product_name: regex }, { sku: regex }, { descriptions: regex }, { base: regex }, { type: regex }];
+        const q = search.trim().toLowerCase();
+        list = list.filter(
+          (p) =>
+            (p.product_name && p.product_name.toLowerCase().includes(q)) ||
+            (p.sku && p.sku.toLowerCase().includes(q)) ||
+            (p.descriptions && p.descriptions.toLowerCase().includes(q)) ||
+            (p.base && p.base.toLowerCase().includes(q)) ||
+            (p.type && p.type.toLowerCase().includes(q))
+        );
       }
 
       if (categoryId) {
         const catId = Number(categoryId);
         const subCat = await Category.findOne({ category_id: catId }).lean();
         if (subCat && subCat.parent_category_id) {
-          query.$or = [
-            { category_id: catId },
-            {
-              parent_category_id: subCat.parent_category_id,
-              $or: [{ type_id: subCat.type_id }, { type: new RegExp(subCat.category_name, 'i') }],
-            },
-          ];
+          const catNameUpper = String(subCat.category_name || '').toUpperCase();
+          list = list.filter(
+            (p) =>
+              Number(p.category_id) === catId ||
+              (Number(p.parent_category_id) === Number(subCat.parent_category_id) &&
+                (Number(p.type_id) === Number(subCat.type_id) ||
+                  (p.type && String(p.type).toUpperCase() === catNameUpper)))
+          );
         } else {
-          query.$or = [{ category_id: catId }, { parent_category_id: catId }];
+          list = list.filter(
+            (p) => Number(p.category_id) === catId || Number(p.parent_category_id) === catId
+          );
         }
       }
 
       if (typeId) {
-        query.type_id = Number(typeId);
+        list = list.filter((p) => Number(p.type_id) === Number(typeId));
       }
       if (type) {
-        query.type = new RegExp(type, 'i');
+        const t = type.toLowerCase();
+        list = list.filter((p) => p.type && String(p.type).toLowerCase().includes(t));
       }
       if (base) {
-        query.base = new RegExp(base, 'i');
+        const b = base.toLowerCase();
+        list = list.filter((p) => p.base && String(p.base).toLowerCase().includes(b));
       }
 
       if (status) {
         if (status === 'out_of_stock') {
-          query.stock = 0;
+          list = list.filter((p) => Number(p.stock) === 0);
         } else if (status === 'low_stock') {
-          query.stock = { $gt: 0, $lte: 10 };
+          list = list.filter((p) => p.stock > 0 && p.stock <= 10);
         } else if (status === 'in_stock') {
-          query.stock = { $gt: 10 };
+          list = list.filter((p) => p.stock > 10);
         } else {
-          query.status = status;
+          list = list.filter((p) => p.status === status);
         }
       }
 
-      const sortOption = {};
-      sortOption[sortBy] = sortOrder === 'asc' ? 1 : -1;
+      list.sort((a, b) => {
+        let valA = a[sortBy];
+        let valB = b[sortBy];
+        if (typeof valA === 'string') {
+          valA = valA.toLowerCase();
+          valB = (valB || '').toLowerCase();
+          return sortOrder === 'asc' ? valA.localeCompare(valB) : valB.localeCompare(valA);
+        }
+        valA = Number(valA) || 0;
+        valB = Number(valB) || 0;
+        return sortOrder === 'asc' ? valA - valB : valB - valA;
+      });
 
-      const docs = await Product.find(query).sort(sortOption).lean();
-      return docs.map(formatProductResponse);
+      return list;
     }
 
     let list = [...store.products];
@@ -701,7 +748,9 @@ export const productStore = {
 
   async findById(id) {
     if (isMongoConnected()) {
-      const doc = await Product.findOne({ product_id: Number(id) }).lean();
+      const doc = await Product.findOne({ product_id: Number(id) })
+        .select('-media -ai_metadata -embedding')
+        .lean();
       return formatProductResponse(doc);
     }
     const found = store.products.find((p) => Number(p.product_id) === Number(id)) || null;
@@ -714,13 +763,19 @@ export const productStore = {
 
     if (isMongoConnected()) {
       let newId = 1;
-      const last = await Product.findOne().sort({ product_id: -1 }).lean();
+      const last = await Product.findOne().sort({ product_id: -1 }).select('product_id').lean();
       if (last && last.product_id) newId = last.product_id + 1;
 
       const isPantsOrAccessory = resolved.base === 'Pants' || resolved.base === 'Accessories';
       const cleanSleeve = isPantsOrAccessory
         ? 'N/A'
         : (data.sleeve_type || data.sleeves || 'Full Sleeve');
+
+      const storedImage = await saveProductImageToDisk(
+        data.image ||
+          'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80',
+        newId
+      );
 
       const newProduct = await Product.create({
         product_id: newId,
@@ -742,9 +797,11 @@ export const productStore = {
         min_stock: parseInt(data.min_stock, 10) || 5,
         status: initialStock === 0 ? 'out_of_stock' : data.status || 'active',
         sleeves: cleanSleeve,
-        image:
-          data.image ||
-          'https://images.unsplash.com/photo-1523381210434-271e8be1f52b?w=400&auto=format&fit=crop&q=80',
+        image: storedImage,
+        media: {
+          primary_image: storedImage,
+          gallery: storedImage ? [storedImage] : [],
+        },
       });
 
       if (initialStock > 0) {
@@ -763,7 +820,8 @@ export const productStore = {
         });
       }
 
-      return newProduct.toObject();
+      invalidateProductCatalogCache();
+      return formatProductResponse(newProduct.toObject());
     }
 
     const newId =
@@ -896,9 +954,12 @@ export const productStore = {
         cost_price: data.cost_price !== undefined ? parseFloat(data.cost_price) || 0 : current.cost_price,
         currency: 'INR',
       };
+      const nextRawImage = data.image !== undefined ? data.image : current.image;
+      const storedImage = await saveProductImageToDisk(nextRawImage, id);
+      updates.image = storedImage;
       updates.media = {
-        primary_image: data.image || current.image || '',
-        gallery: [data.image || current.image || ''],
+        primary_image: storedImage,
+        gallery: storedImage ? [storedImage] : [],
       };
       updates.ai_metadata = {
         ...(current.ai_metadata || {}),
@@ -929,8 +990,11 @@ export const productStore = {
           }
         },
         { new: true }
-      ).lean();
+      )
+        .select('-media -ai_metadata -embedding')
+        .lean();
 
+      invalidateProductCatalogCache();
       return formatProductResponse(doc);
     }
 
@@ -987,6 +1051,7 @@ export const productStore = {
   async delete(id) {
     if (isMongoConnected()) {
       const res = await Product.deleteOne({ product_id: Number(id) });
+      invalidateProductCatalogCache();
       return res.deletedCount > 0;
     }
 
@@ -998,7 +1063,7 @@ export const productStore = {
     return true;
   },
 
-  async adjustStock(id, { quantity, type = 'ADD', reason = '', user = 'Admin' }) {
+  async adjustStock(id, { quantity, type = 'ADD', reason = '', caption, user = 'Admin' }) {
     if (isMongoConnected()) {
       const product = await Product.findOne({ product_id: Number(id) });
       if (!product) return null;
@@ -1021,6 +1086,10 @@ export const productStore = {
       } else if (product.status === 'out_of_stock' && newStock > 0) {
         product.status = 'active';
       }
+      // Update caption if provided (including clearing it with empty string)
+      if (caption !== undefined) {
+        product.caption = caption;
+      }
       await product.save();
 
       const logDoc = await StockLog.create({
@@ -1037,7 +1106,8 @@ export const productStore = {
         timestamp: new Date().toISOString(),
       });
 
-      return { product: product.toObject(), newStock, logEntry: logDoc.toObject() };
+      invalidateProductCatalogCache();
+      return { product: formatProductResponse(product.toObject()), newStock, logEntry: logDoc.toObject() };
     }
 
     const product = store.products.find((p) => Number(p.product_id) === Number(id));
@@ -1060,6 +1130,10 @@ export const productStore = {
       product.status = 'out_of_stock';
     } else if (product.status === 'out_of_stock' && newStock > 0) {
       product.status = 'active';
+    }
+    // Update caption if provided (including clearing it with empty string)
+    if (caption !== undefined) {
+      product.caption = caption;
     }
 
     const logEntry = {
@@ -1291,8 +1365,8 @@ export const orderStore = {
 
   async getStats() {
     if (isMongoConnected()) {
-      const orders = await Order.find().lean();
-      const products = await Product.find().lean();
+      const orders = await Order.find().select('payment_status total_amount order_status').lean();
+      const products = await Product.find().select('stock min_stock').lean();
       const customerCount = await Customer.countDocuments();
 
       const totalSales = orders

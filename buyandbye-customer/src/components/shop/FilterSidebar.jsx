@@ -62,9 +62,15 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
     if (selectedCategory && selectedCategory !== 'all') {
       const cat = String(selectedCategory).toLowerCase();
       if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) return 't-shirts';
-      if (cat.includes('pant') || cat.includes('trouser')) return 'pants';
-      if (cat.includes('accessor')) return 'accessories';
-      if (cat.includes('shirt') || cat === 'formal-shirts' || cat === 'casual-shirts' || cat === 'full-sleeve' || cat === 'half-sleeve') {
+      if (cat.includes('pant') || cat.includes('trouser') || cat.includes('jean') || cat.includes('cotton')) return 'pants';
+      if (cat.includes('accessor') || cat.includes('watch') || cat.includes('shoe')) return 'accessories';
+      if (
+        cat.includes('shirt') ||
+        cat === 'formal-shirts' ||
+        cat === 'casual-shirts' ||
+        cat === 'full-sleeve' ||
+        cat === 'half-sleeve'
+      ) {
         return 'shirt';
       }
     }
@@ -81,11 +87,17 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
     let newParent = null;
     if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) {
       newParent = 't-shirts';
-    } else if (cat.includes('pant') || cat.includes('trouser')) {
+    } else if (cat.includes('pant') || cat.includes('trouser') || cat.includes('jean') || cat.includes('cotton')) {
       newParent = 'pants';
-    } else if (cat.includes('accessor')) {
+    } else if (cat.includes('accessor') || cat.includes('watch') || cat.includes('shoe')) {
       newParent = 'accessories';
-    } else if (cat.includes('shirt') || cat === 'formal-shirts' || cat === 'casual-shirts' || cat === 'full-sleeve' || cat === 'half-sleeve') {
+    } else if (
+      cat.includes('shirt') ||
+      cat === 'formal-shirts' ||
+      cat === 'casual-shirts' ||
+      cat === 'full-sleeve' ||
+      cat === 'half-sleeve'
+    ) {
       newParent = 'shirt';
     }
 
@@ -117,6 +129,15 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
     }
   };
 
+  const handleParentTabClick = (parent) => {
+    if (openCategoryId === parent.id && selectedCategory === parent.id) {
+      setOpenCategoryId(null);
+    } else {
+      setOpenCategoryId(parent.id);
+      setSelectedCategory(parent.id);
+    }
+  };
+
   // Check if Shirt is currently selected
   const isShirtSelected = (() => {
     const cat = String(selectedCategory || '').toLowerCase();
@@ -135,8 +156,167 @@ export default function FilterSidebar({ isMobile = false, onClose }) {
     );
   })();
 
+  const activeParent = (() => {
+    if (openCategoryId) {
+      return HIERARCHICAL_FILTERS.find((g) => g.id === openCategoryId) || null;
+    }
+    if (selectedCategory && selectedCategory !== 'all') {
+      const cat = String(selectedCategory).toLowerCase();
+      if (cat.includes('t-shirt') || cat.includes('tshirt') || cat.includes('polo')) {
+        return HIERARCHICAL_FILTERS.find((g) => g.id === 't-shirts') || null;
+      }
+      if (cat.includes('pant') || cat.includes('trouser') || cat.includes('jean') || cat.includes('cotton')) {
+        return HIERARCHICAL_FILTERS.find((g) => g.id === 'pants') || null;
+      }
+      if (cat.includes('accessor') || cat.includes('watch') || cat.includes('shoe')) {
+        return HIERARCHICAL_FILTERS.find((g) => g.id === 'accessories') || null;
+      }
+      if (
+        cat.includes('shirt') ||
+        cat === 'formal-shirts' ||
+        cat === 'casual-shirts' ||
+        cat === 'full-sleeve' ||
+        cat === 'half-sleeve'
+      ) {
+        return HIERARCHICAL_FILTERS.find((g) => g.id === 'shirt') || null;
+      }
+    }
+    return null;
+  })();
+
+  // Render Horizontal Section for Desktop / Tablet
+  if (!isMobile) {
+    const hasActiveFilters = selectedCategory !== 'all' || sleeveFilter !== 'all' || openCategoryId !== null;
+
+    return (
+      <section className="categories-horizontal-section" aria-label="Product Categories & Filters">
+        <div className="categories-horizontal-primary-row">
+          <div className="categories-horizontal-tabs">
+            {/* All Menswear Tab */}
+            <button
+              type="button"
+              className={`category-horizontal-btn ${selectedCategory === 'all' && !openCategoryId ? 'active' : ''}`}
+              onClick={() => {
+                setSelectedCategory('all');
+                setOpenCategoryId(null);
+                setSleeveFilter('all');
+              }}
+            >
+              <Sparkles size={16} />
+              <span>All Menswear</span>
+            </button>
+
+            {/* Hierarchical Categories */}
+            {HIERARCHICAL_FILTERS.filter((group) => group.id !== 'all').map((parent) => {
+              const ParentIcon = getCategoryIcon(parent.id);
+              const isParentSelected =
+                activeParent?.id === parent.id ||
+                selectedCategory === parent.id ||
+                isFilterActive(parent.id, [parent.slug, `${parent.slug}s`]);
+              const isOpen = openCategoryId === parent.id;
+
+              return (
+                <button
+                  key={parent.id}
+                  type="button"
+                  className={`category-horizontal-btn ${isParentSelected ? 'active' : ''}`}
+                  onClick={() => handleParentTabClick(parent)}
+                >
+                  <ParentIcon size={16} />
+                  <span>{parent.label}</span>
+                  {parent.subCategories && (
+                    <ChevronDown
+                      size={14}
+                      className={`tab-chevron ${isOpen ? 'rotated' : ''}`}
+                    />
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Reset Action */}
+          {hasActiveFilters && (
+            <button
+              type="button"
+              onClick={handleReset}
+              className="categories-reset-btn"
+              title="Reset All Filters"
+            >
+              <RotateCcw size={13} />
+              <span>Reset</span>
+            </button>
+          )}
+        </div>
+
+        {/* Sub-Categories & Sleeve Filters Row */}
+        {activeParent && (
+          <div className="categories-horizontal-sub-row">
+            <div className="categories-sub-chips-wrap">
+              <span className="sub-category-label">{activeParent.label}:</span>
+
+              {/* All for this parent */}
+              <button
+                type="button"
+                className={`category-sub-chip ${selectedCategory === activeParent.id ? 'active' : ''}`}
+                onClick={() => setSelectedCategory(activeParent.id)}
+              >
+                <span>All {activeParent.label}</span>
+              </button>
+
+              {/* Subcategories */}
+              {activeParent.subCategories?.map((sub) => {
+                const SubIcon = getSubCategoryIcon(sub.id);
+                const isSubActive = isFilterActive(sub.id, [
+                  sub.filterKey,
+                  sub.name.toLowerCase(),
+                  sub.name.toLowerCase().replace(/\s+/g, '-'),
+                  `${sub.name.toLowerCase().replace(/\s+/g, '-')}s`,
+                ]);
+
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    className={`category-sub-chip ${isSubActive ? 'active' : ''}`}
+                    onClick={() => setSelectedCategory(sub.id)}
+                  >
+                    <SubIcon size={13} />
+                    <span>{sub.name}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Sleeve Style Pills - Appears when Shirt is active */}
+            {isShirtSelected && (
+              <div className="sleeve-filters-inline">
+                <span className="sub-category-label">Sleeve:</span>
+                {[
+                  { id: 'all', label: 'All' },
+                  { id: 'Full Sleeve', label: 'Full Sleeve' },
+                  { id: 'Half Sleeve', label: 'Half Sleeve' },
+                ].map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`category-sub-chip ${sleeveFilter === s.id ? 'active' : ''}`}
+                    onClick={() => setSleeveFilter(s.id)}
+                  >
+                    <span>{s.label}</span>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  // Mobile Drawer Layout (Vertical Accordion)
   return (
-    <aside className={isMobile ? "filter-sidebar-mobile" : "filter-sidebar"}>
+    <aside className="filter-sidebar-mobile">
       {/* Categories Header & Reset */}
       <div
         style={{

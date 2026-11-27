@@ -4,8 +4,9 @@ import { optionalAuth } from '../middleware/authMiddleware.js';
 
 const router = Router();
 
-// Stats endpoint
+// Stats & real-time order stream endpoints (must be before :id)
 router.get('/stats/summary', orderController.getStats);
+router.get('/stream', orderController.streamEvents);
 
 // Order CRUD endpoints
 router.get('/', orderController.getAll);

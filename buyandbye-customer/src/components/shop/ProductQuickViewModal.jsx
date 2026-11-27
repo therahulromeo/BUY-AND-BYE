@@ -107,7 +107,6 @@ export default function ProductQuickViewModal() {
   );
 
   const price = Math.round(Number(product.price) || 0);
-  const originalPrice = product.original_price ? Math.round(Number(product.original_price)) : null;
 
   const handleAddToCart = () => {
     addToCart(product, quantity, currentSize, currentColor);
@@ -235,11 +234,6 @@ export default function ProductQuickViewModal() {
               <span style={{ fontFamily: 'var(--font-display)', fontSize: '2rem', fontWeight: 800, color: 'var(--dark-950)' }}>
                 ₹{price}
               </span>
-              {originalPrice && (
-                <span style={{ textDecoration: 'line-through', color: 'var(--dark-400)', fontSize: '1.1rem' }}>
-                  ₹{originalPrice}
-                </span>
-              )}
               <span className="badge badge-success">Inclusive of all taxes</span>
             </div>
 

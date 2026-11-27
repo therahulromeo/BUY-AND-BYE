@@ -46,30 +46,46 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
   const [step, setStep] = useState(1); // 1: Customer Details & Mobile, 2: Payment
   const [submitting, setSubmitting] = useState(false);
 
-  // Address selection mode: 'existing' (default if profile exists) or 'alternate'
-  const [addressMode, setAddressMode] = useState(() => {
-    return customerProfile ? 'existing' : 'alternate';
-  });
+  const hasSavedAddress = Boolean(
+    customerProfile &&
+      customerProfile.name &&
+      customerProfile.phone &&
+      customerProfile.street &&
+      customerProfile.city &&
+      customerProfile.postal_code
+  );
 
-  // Form Fields (For alternate address or first-time customer)
-  const [customerData, setCustomerData] = useState(() => ({
-    name: customerProfile?.name || '',
-    phone: customerProfile?.phone || '',
-    email: customerProfile?.email || '',
+  // Address selection mode: 'existing' (default if profile has complete saved address) or 'alternate'
+  const [addressModeOverride, setAddressModeOverride] = useState(null);
+  const addressMode = hasSavedAddress ? (addressModeOverride || 'existing') : 'alternate';
+  const setAddressMode = (mode) => setAddressModeOverride(mode);
+
+  // Form Fields (null means untouched so it inherits customerProfile values if the user signs in on this page)
+  const [rawCustomerData, setRawCustomerData] = useState(() => ({
+    name: null,
+    phone: null,
+    email: null,
     street: '',
     apartment: '',
     city: customerProfile?.city || 'Chennai',
     state: customerProfile?.state || 'Tamil Nadu',
     postal_code: '',
-    whatsappUpdates: true,
+    whatsappUpdates: customerProfile?.whatsappUpdates ?? true,
     saveAsDefault: true,
   }));
+
+  const customerData = useMemo(() => ({
+    ...rawCustomerData,
+    name: rawCustomerData.name ?? customerProfile?.name ?? '',
+    phone: rawCustomerData.phone ?? customerProfile?.phone ?? '',
+    email: rawCustomerData.email ?? customerProfile?.email ?? '',
+  }), [rawCustomerData, customerProfile]);
 
   const [paymentMethod, setPaymentMethod] = useState('UPI (Google Pay / PhonePe / QR)');
 
   // Active delivery customer data derived based on chosen radio
   const activeCustomer = useMemo(() => {
-    if (addressMode === 'existing' && customerProfile) {
+    if (addressMode === 'existing' && hasSavedAddress && customerProfile) {
       return {
         name: customerProfile.name,
         phone: customerProfile.phone,
@@ -89,11 +105,11 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
       country: 'India',
       isExisting: false,
     };
-  }, [addressMode, customerProfile, customerData]);
+  }, [addressMode, hasSavedAddress, customerProfile, customerData]);
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
-    setCustomerData((prev) => ({
+    setRawCustomerData((prev) => ({
       ...prev,
       [name]: type === 'checkbox' ? checked : value,
     }));
@@ -103,7 +119,7 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
     e.preventDefault();
 
     // Case 1: Deliver to Existing Address saved on account
-    if (addressMode === 'existing' && customerProfile) {
+    if (addressMode === 'existing' && hasSavedAddress && customerProfile) {
       if (!customerProfile.name || !customerProfile.phone || !customerProfile.street || !customerProfile.city || !customerProfile.postal_code) {
         showToast('Saved profile address is incomplete. Please select Alternate Address to provide complete details.', 'warning');
         return;
@@ -187,9 +203,10 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
       }
 
       // Automatically store/update customer profile
-      // When a user orders for the first time, or checks saveAsDefault for alternate address
-      if (!customerProfile || customerData.saveAsDefault) {
+      // When a user orders for the first time, completes signup details, or checks saveAsDefault for alternate address
+      if (!customerProfile || !hasSavedAddress || customerData.saveAsDefault) {
         const profileObj = {
+          ...(customerProfile || {}),
           name: activeCustomer.name.trim(),
           phone: rawDigits,
           email: activeCustomer.email.trim(),
@@ -200,7 +217,8 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
           postal_code: activeCustomer.postal_code.trim(),
           country: 'India',
           whatsappUpdates: !!activeCustomer.whatsappUpdates,
-          createdAt: new Date().toISOString(),
+          createdAt: customerProfile?.createdAt || new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
         };
         saveCustomerProfile(profileObj);
       }
@@ -268,8 +286,8 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
             <div>
               {step === 1 ? (
                 <form onSubmit={handleProceedToPayment}>
-                  {/* RETURNING CUSTOMER WITH SAVED PROFILE */}
-                  {customerProfile ? (
+                  {/* RETURNING CUSTOMER WITH COMPLETE SAVED ADDRESS */}
+                  {hasSavedAddress ? (
                     <div className="customer-form-card">
                       <div className="card-heading-row">
                         <div className="card-title-text">
@@ -498,56 +516,67 @@ export default function CustomerDetailsPage({ onBack, onOrderSuccess }) {
                       </button>
                     </div>
                   ) : (
-                    /* FIRST-TIME CUSTOMER CHECKOUT (CREATES PROFILE) */
+                    /* FIRST-TIME CUSTOMER OR NEWLY SIGNED-UP ACCOUNT CHECKOUT */
                     <>
-                      {/* Sign-in with Email quick banner */}
-                      <div
-                        style={{
-                          background: 'linear-gradient(135deg, #EFF6FF 0%, #FEFCE8 100%)',
-                          border: '1.5px solid #BFDBFE',
-                          borderRadius: '12px',
-                          padding: '0.9rem 1.25rem',
-                          marginBottom: '1rem',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'space-between',
-                          gap: '1rem',
-                          flexWrap: 'wrap',
-                        }}
-                      >
-                        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
-                          <Mail size={22} color="var(--primary-600)" style={{ flexShrink: 0 }} />
-                          <div style={{ fontSize: '0.85rem', color: 'var(--dark-800)' }}>
-                            <strong>Already registered?</strong> Sign in with your <strong>Email ID &amp; OTP</strong> to load your saved address.
+                      {!customerProfile ? (
+                        <>
+                          {/* Sign-in with Email quick banner */}
+                          <div
+                            style={{
+                              background: 'linear-gradient(135deg, #EFF6FF 0%, #FEFCE8 100%)',
+                              border: '1.5px solid #BFDBFE',
+                              borderRadius: '12px',
+                              padding: '0.9rem 1.25rem',
+                              marginBottom: '1rem',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              gap: '1rem',
+                              flexWrap: 'wrap',
+                            }}
+                          >
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+                              <Mail size={22} color="var(--primary-600)" style={{ flexShrink: 0 }} />
+                              <div style={{ fontSize: '0.85rem', color: 'var(--dark-800)' }}>
+                                <strong>Already registered?</strong> Sign in with your <strong>Email ID &amp; OTP</strong> to load your saved address.
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              className="btn btn-primary btn-sm"
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                justifyContent: 'center',
+                                width: '40px',
+                                height: '40px',
+                                borderRadius: '50%',
+                                padding: 0,
+                                flexShrink: 0,
+                              }}
+                              onClick={() => setProfileModalOpen(true)}
+                              title="Sign In with Email OTP"
+                              aria-label="Sign In with Email OTP"
+                            >
+                              <User size={18} />
+                            </button>
+                          </div>
+
+                          <div className="new-profile-banner">
+                            <Sparkles size={22} color="var(--yellow-600)" style={{ flexShrink: 0 }} />
+                            <div>
+                              <strong>New Shopper:</strong> Enter your details below. Your Email will be saved as your <strong>Account ID</strong> for 1-click checkout and private tracking on future orders!
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="new-profile-banner">
+                          <ShieldCheck size={22} color="#059669" style={{ flexShrink: 0 }} />
+                          <div>
+                            <strong>Signed in as {customerProfile.name} ({customerProfile.email}):</strong> Please enter your mobile number and delivery address below to place your order and save them for faster checkout next time.
                           </div>
                         </div>
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            justifyContent: 'center',
-                            width: '40px',
-                            height: '40px',
-                            borderRadius: '50%',
-                            padding: 0,
-                            flexShrink: 0,
-                          }}
-                          onClick={() => setProfileModalOpen(true)}
-                          title="Sign In with Email OTP"
-                          aria-label="Sign In with Email OTP"
-                        >
-                          <User size={18} />
-                        </button>
-                      </div>
-
-                      <div className="new-profile-banner">
-                        <Sparkles size={22} color="var(--yellow-600)" style={{ flexShrink: 0 }} />
-                        <div>
-                          <strong>New Shopper:</strong> Enter your details below. Your Email will be saved as your <strong>Account ID</strong> for 1-click checkout and private tracking on future orders!
-                        </div>
-                      </div>
+                      )}
 
                       {/* Customer Contact Details */}
                       <div className="customer-form-card">

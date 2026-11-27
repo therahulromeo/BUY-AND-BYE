@@ -88,12 +88,15 @@
 }
 
 .nav-link {
+  display: inline-flex;
+  align-items: center;
   padding: 0.5rem 0.9rem;
   font-size: 0.9rem;
   font-weight: 600;
   color: var(--dark-700);
   border-radius: var(--radius-sm);
   transition: all var(--transition-fast);
+  white-space: nowrap;
   cursor: pointer;
 }
 
@@ -341,6 +344,9 @@
     width: 38px;
     height: 38px;
   }
+  .profile-initial-letter {
+    font-size: 0.92rem;
+  }
   .cart-btn-pill {
     padding: 0.45rem 0.7rem;
     gap: 0.4rem;
@@ -378,6 +384,7 @@
 .profile-nav-btn {
   position: relative;
   transition: all var(--transition-fast);
+  flex-shrink: 0;
 }
 
 .profile-nav-btn:hover {
@@ -386,10 +393,36 @@
   border-color: var(--primary-300);
 }
 
+.profile-nav-avatar {
+  padding: 0;
+  border: 1.5px solid #BFDBFE;
+  background: #EFF6FF;
+  color: #1D4ED8;
+}
+
+.profile-nav-avatar:hover {
+  background: #DBEAFE;
+  color: #1E40AF;
+  border-color: #93C5FD;
+}
+
+.profile-initial-letter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  font-weight: 800;
+  font-size: 1rem;
+  line-height: 1;
+  color: inherit;
+  user-select: none;
+}
+
 .profile-active-indicator {
   position: absolute;
-  top: 1px;
-  right: 1px;
+  top: 0;
+  right: 0;
   width: 10px;
   height: 10px;
   background: #10B981;

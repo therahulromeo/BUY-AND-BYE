@@ -1,17 +1,60 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import ProductCard from './ProductCard';
-import { PackageX, Sparkles } from 'lucide-react';
+import { PackageX, Sparkles, ChevronLeft, ChevronRight } from 'lucide-react';
+
+const PAGE_SIZE = 12;
 
 export default function ProductGrid() {
   const {
     products,
     filteredProducts,
     loadingProducts,
-    searchQuery,
     setSearchQuery,
     setSelectedCategory,
   } = useStore();
+
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Reset to page 1 when filtered product list changes
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filteredProducts]);
+
+  const totalItems = filteredProducts.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / PAGE_SIZE));
+  const safePage = Math.min(currentPage, totalPages);
+  const startIndex = (safePage - 1) * PAGE_SIZE;
+  const endIndex = Math.min(startIndex + PAGE_SIZE, totalItems);
+  const visibleProducts = filteredProducts.slice(startIndex, endIndex);
+
+  const handlePageChange = (page) => {
+    if (page < 1 || page > totalPages || page === safePage) return;
+    setCurrentPage(page);
+    const catalogEl = document.getElementById('catalog-section');
+    if (catalogEl) {
+      catalogEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    } else {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  // Build page numbers with ellipsis for large page counts
+  const getPageNumbers = () => {
+    if (totalPages <= 7) {
+      return Array.from({ length: totalPages }, (_, i) => i + 1);
+    }
+    const pages = [1];
+    if (safePage > 3) pages.push('ellipsis-start');
+    const rangeStart = Math.max(2, safePage - 1);
+    const rangeEnd = Math.min(totalPages - 1, safePage + 1);
+    for (let i = rangeStart; i <= rangeEnd; i++) {
+      pages.push(i);
+    }
+    if (safePage < totalPages - 2) pages.push('ellipsis-end');
+    pages.push(totalPages);
+    return pages;
+  };
 
   if (loadingProducts) {
     return (
@@ -92,10 +135,61 @@ export default function ProductGrid() {
   }
 
   return (
-    <div className="products-grid">
-      {filteredProducts.map((product) => (
-        <ProductCard key={product.product_id} product={product} />
-      ))}
-    </div>
+    <>
+      <div className="products-grid">
+        {visibleProducts.map((product) => (
+          <ProductCard key={product.product_id} product={product} />
+        ))}
+      </div>
+
+      {totalPages > 1 && (
+        <nav className="catalog-pagination" aria-label="Product catalog pagination">
+          <div className="pagination-controls">
+            <button
+              type="button"
+              className="pagination-btn pagination-nav-btn"
+              onClick={() => handlePageChange(safePage - 1)}
+              disabled={safePage === 1}
+              aria-label="Previous page"
+            >
+              <ChevronLeft size={16} />
+              <span>Prev</span>
+            </button>
+
+            <div className="pagination-pages">
+              {getPageNumbers().map((item) =>
+                typeof item === 'string' ? (
+                  <span key={item} className="pagination-ellipsis" aria-hidden="true">
+                    ...
+                  </span>
+                ) : (
+                  <button
+                    key={item}
+                    type="button"
+                    className={`pagination-btn ${item === safePage ? 'active' : ''}`}
+                    onClick={() => handlePageChange(item)}
+                    aria-current={item === safePage ? 'page' : undefined}
+                    aria-label={`Page ${item}`}
+                  >
+                    {item}
+                  </button>
+                )
+              )}
+            </div>
+
+            <button
+              type="button"
+              className="pagination-btn pagination-nav-btn"
+              onClick={() => handlePageChange(safePage + 1)}
+              disabled={safePage === totalPages}
+              aria-label="Next page"
+            >
+              <span>Next</span>
+              <ChevronRight size={16} />
+            </button>
+          </div>
+        </nav>
+      )}
+    </>
   );
 }

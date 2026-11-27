@@ -7,7 +7,7 @@ export const productService = {
    */
   async getAll() {
     try {
-      const res = await api.get('/products');
+      const res = await api.get('/products', { timeout: 30000 });
       if (res.success && res.data) {
         const rawProducts = res.data.products || res.data;
         if (Array.isArray(rawProducts)) {
@@ -120,7 +120,7 @@ export const productService = {
               type_id: typeId,
               descriptions: p.descriptions || '',
               price: parseFloat(p.price) || 0,
-              original_price: parseFloat(p.original_price) || (parseFloat(p.price) || 0) * 1.35,
+              original_price: null,
               stock: p.stock !== undefined ? p.stock : 0,
               status: p.status || 'active',
               rating: p.rating || 4.8,
@@ -153,6 +153,7 @@ export const productService = {
               shirt_type: p.shirt_type || p.sleeves || 'Full Sleeve',
               sleeves: p.shirt_type || p.sleeves || 'Full Sleeve',
               is_bestseller: p.is_bestseller || false,
+              caption: p.caption || '',
             };
           });
         }

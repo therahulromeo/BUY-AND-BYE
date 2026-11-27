@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useStore } from '../../context/StoreContext';
 import {
+  X,
   CheckCircle2,
   Truck,
   ShoppingBag,
@@ -69,6 +70,17 @@ export default function OrderSuccessModal({ order, onClose }) {
         style={{ maxWidth: '680px', maxHeight: '92vh', overflowY: 'auto' }}
         onClick={(e) => e.stopPropagation()}
       >
+        <button
+          type="button"
+          className="drawer-close-btn"
+          onClick={onClose}
+          title="Close"
+          aria-label="Close modal"
+          style={{ position: 'absolute', top: '1rem', right: '1rem', zIndex: 10 }}
+        >
+          <X size={18} />
+        </button>
+
         <div className="success-card" style={{ padding: 'clamp(1rem, 3.5vw, 1.75rem)' }}>
           {/* Success Checkmark & Celebration Header */}
           <div className="success-icon-wrap" style={{ width: '64px', height: '64px', marginBottom: '1rem' }}>
