@@ -4,6 +4,7 @@ import zlib from 'zlib';
 import { requestLogger } from './middleware/loggerMiddleware.js';
 import { notFoundHandler, errorHandler } from './middleware/errorMiddleware.js';
 import { isMongoConnected } from './config/db.js';
+import { profileAdStore } from './data/dataStore.js';
 import { UPLOADS_DIR } from './utils/imageStorage.js';
 
 // Route imports
@@ -31,8 +32,8 @@ app.use(
 );
 
 // Body parsing
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
+app.use(express.json({ limit: '20mb' }));
+app.use(express.urlencoded({ extended: true, limit: '20mb' }));
 
 // Lightweight gzip compression for JSON API responses >= 1KB
 app.use((req, res, next) => {
@@ -118,6 +119,17 @@ app.use('/api/payments', paymentRoutes);
 app.use('/api/employees', employeeRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/ai', aiRoutes);
+
+// Profile Page Advertisement Poster
+app.get('/api/settings/profile-ad', (req, res) => {
+  res.json({ success: true, image: profileAdStore.get() });
+});
+
+app.put('/api/settings/profile-ad', (req, res) => {
+  const { image = '' } = req.body || {};
+  const saved = profileAdStore.set(image);
+  res.json({ success: true, image: saved });
+});
 
 // Stock logs alias
 app.get('/api/stock-logs', (req, res, next) => {

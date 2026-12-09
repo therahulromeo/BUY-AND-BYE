@@ -1,30 +1,10 @@
-/**
+﻿/**
  * BuyAndBye E-Commerce Seed Data
  * Matches buynbye_db2.sql schema and frontend requirements
  */
 
-export const INITIAL_ADMINS = [
-  {
-    admin_id: 1,
-    username: 'Vicky',
-    password_tray: 'admin123',
-    name: 'Vignesh "Vicky" Kumar',
-    email: 'vicky@buyandbye.com',
-    role: 'Super Administrator',
-    avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-    created_at: '2026-01-10T10:00:00Z',
-  },
-  {
-    admin_id: 2,
-    username: 'admin',
-    password_tray: 'admin123',
-    name: 'Admin User',
-    email: 'admin@buyandbye.com',
-    role: 'Administrator',
-    avatar: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80',
-    created_at: '2026-01-10T10:00:00Z',
-  },
-];
+// No admin accounts stored — login is name-based OTP only via therahulmuthuraman@gmail.com
+export const INITIAL_ADMINS = [];
 
 export const CATEGORY_TAXONOMY = {
   Shirt: {

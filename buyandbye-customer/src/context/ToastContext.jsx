@@ -105,7 +105,7 @@ export function ToastProvider({ children }) {
               ? '#FCA5A5'
               : '#60A5FA';
 
-            const textColor = t.type === 'warning' && !isBlue ? '#0A1324' : '#FFFFFF';
+            const textColor = t.type === 'warning' && !isBlue && !isWishlist ? '#0A1324' : '#FFFFFF';
 
             const shadow = isBlue
               ? '0 12px 32px rgba(0, 86, 210, 0.4), 0 2px 8px rgba(0,0,0,0.12)'

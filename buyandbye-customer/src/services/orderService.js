@@ -14,33 +14,19 @@ export function matchesUserProfile(order, profile) {
   const ordPhone = (order.customer?.phone || '').replace(/\D/g, '').slice(-10);
   const ordName = (order.customer?.name || '').trim().toLowerCase();
 
-  // If email matches
-  if (profEmail && ordEmail && profEmail === ordEmail) {
-    return true;
+  // Strictly match by email so two accounts sharing a phone or address never merge
+  if (profEmail && ordEmail) {
+    return profEmail === ordEmail;
   }
-  // If phone matches (last 10 digits)
+  // If customer ID matches (only when email is unavailable)
   if (
-    profPhone &&
-    ordPhone &&
-    profPhone.length >= 8 &&
-    ordPhone.length >= 8 &&
-    (profPhone === ordPhone || ordPhone.includes(profPhone) || profPhone.includes(ordPhone))
-  ) {
-    return true;
-  }
-  // If customer ID matches
-  if (
+    !profEmail &&
     profile.customer_id &&
     order.customer?.id &&
     Number(profile.customer_id) === Number(order.customer.id)
   ) {
     return true;
   }
-  // Fallback: If both lack email and phone, compare name
-  if (!profEmail && !profPhone && !ordEmail && !ordPhone && profName && ordName && profName === ordName) {
-    return true;
-  }
-
   return false;
 }
 
@@ -95,9 +81,11 @@ export const orderService = {
     let backendOrders = [];
     try {
       const params = new URLSearchParams();
-      if (userProfile.email) params.append('email', userProfile.email);
-      if (userProfile.phone) params.append('phone', userProfile.phone);
-      if (userProfile.customer_id) params.append('customerId', userProfile.customer_id);
+      if (userProfile.email) {
+        params.append('email', userProfile.email);
+      } else if (userProfile.customer_id) {
+        params.append('customerId', userProfile.customer_id);
+      }
 
       const qs = params.toString();
       const res = await api.get(`/orders${qs ? `?${qs}` : ''}`);

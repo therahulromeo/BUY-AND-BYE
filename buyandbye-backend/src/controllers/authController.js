@@ -1,10 +1,11 @@
 import jwt from 'jsonwebtoken';
-import { adminStore } from '../data/dataStore.js';
-import { sendAdminOtpEmail, sendAdminCustomEmail } from '../services/emailService.js';
+import { loginLogStore } from '../data/dataStore.js';
+import { sendAdminOtpEmail, sendAdminLoginAlertEmail, sendAdminCustomEmail } from '../services/emailService.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'buyandbye_jwt_secret_key_2026_super_secure';
+const SINGLE_ADMIN_EMAIL = 'therahulmuthuraman@gmail.com';
 
-// In-memory OTP cache for administrators
+// In-memory OTP cache: keyed by SINGLE_ADMIN_EMAIL
 const adminOtpCache = new Map();
 
 function generateOtp() {
@@ -13,160 +14,29 @@ function generateOtp() {
 
 export const authController = {
   /**
-   * Admin Login
+   * Disabled — OTP-only login
    * POST /api/auth/login
    */
-  async login(req, res, next) {
-    try {
-      const { username, password } = req.body;
-
-      if (!username || !password) {
-        return res.status(400).json({
-          success: false,
-          message: 'Username and password are required.',
-        });
-      }
-
-      const admin = await adminStore.findByUsername(username);
-
-      // Verify credentials (supporting admin / admin123)
-      const isValid =
-        (admin && admin.password_tray === password) ||
-        ((username.trim().toLowerCase() === 'vicky' || username.trim().toLowerCase() === 'admin') && password === 'admin123');
-
-      if (!isValid) {
-        return res.status(401).json({
-          success: false,
-          message: 'Invalid username or password.',
-        });
-      }
-
-      const adminData = admin || {
-        admin_id: 1,
-        username: username.trim(),
-        name: 'Vignesh "Vicky" Kumar',
-        email: 'vicky@buyandbye.com',
-        role: 'Super Administrator',
-        avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
-      };
-
-      // Generate signed JWT
-      const token = jwt.sign(
-        {
-          id: adminData.admin_id,
-          username: adminData.username,
-          role: adminData.role,
-        },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-      );
-
-      return res.json({
-        success: true,
-        message: 'Login successful',
-        token,
-        admin: {
-          admin_id: adminData.admin_id,
-          username: adminData.username,
-          name: adminData.name,
-          email: adminData.email,
-          role: adminData.role,
-          avatar: adminData.avatar,
-        },
-      });
-    } catch (error) {
-      next(error);
-    }
+  async login(req, res) {
+    return res.status(403).json({
+      success: false,
+      message: 'OTP verification is required for all administrator logins. Use /auth/admin/send-otp.',
+    });
   },
 
   /**
-   * Admin Registration / Sign In for New Admin
+   * Disabled — single admin portal, no registration
    * POST /api/auth/register
    */
-  async register(req, res, next) {
-    try {
-      const { username, password, name, email } = req.body;
-
-      if (!username || !username.trim()) {
-        return res.status(400).json({
-          success: false,
-          message: 'Username is required.',
-        });
-      }
-
-      if (username.trim().length < 3) {
-        return res.status(400).json({
-          success: false,
-          message: 'Username must be at least 3 characters long.',
-        });
-      }
-
-      if (!password || password.length < 6) {
-        return res.status(400).json({
-          success: false,
-          message: 'Password must be at least 6 characters long.',
-        });
-      }
-
-      // Check if username already exists
-      const existingUser = await adminStore.findByUsername(username);
-      if (existingUser) {
-        return res.status(400).json({
-          success: false,
-          message: `Username "${username.trim()}" is already taken. Please choose another username.`,
-        });
-      }
-
-      // Check if email already exists
-      if (email && email.trim()) {
-        const existingEmail = await adminStore.findByEmail(email);
-        if (existingEmail) {
-          return res.status(400).json({
-            success: false,
-            message: `Email "${email.trim()}" is already registered.`,
-          });
-        }
-      }
-
-      const newAdmin = await adminStore.create({
-        username: username.trim(),
-        password,
-        name: name ? name.trim() : username.trim(),
-        email: email ? email.trim() : `${username.trim().toLowerCase()}@buyandbye.com`,
-        role: 'Administrator',
-      });
-
-      // Generate JWT
-      const token = jwt.sign(
-        {
-          id: newAdmin.admin_id,
-          username: newAdmin.username,
-          role: newAdmin.role,
-        },
-        JWT_SECRET,
-        { expiresIn: '7d' }
-      );
-
-      return res.status(201).json({
-        success: true,
-        message: 'Administrator account registered successfully!',
-        token,
-        admin: {
-          admin_id: newAdmin.admin_id,
-          username: newAdmin.username,
-          name: newAdmin.name,
-          email: newAdmin.email,
-          role: newAdmin.role,
-          avatar: newAdmin.avatar,
-        },
-      });
-    } catch (error) {
-      next(error);
-    }
+  async register(req, res) {
+    return res.status(403).json({
+      success: false,
+      message: 'Administrator registration is disabled.',
+    });
   },
 
   /**
-   * Get Current Admin Profile
+   * Get current session profile from JWT claims (no DB lookup needed)
    * GET /api/auth/me
    */
   async me(req, res, next) {
@@ -174,41 +44,31 @@ export const authController = {
       if (!req.user) {
         return res.status(401).json({ success: false, message: 'Not authenticated' });
       }
-
-      const { password_tray, ...safeProfile } = req.user;
-      return res.json({
-        success: true,
-        admin: safeProfile,
-      });
+      return res.json({ success: true, admin: req.user });
     } catch (error) {
       next(error);
     }
   },
 
   /**
-   * Update Admin Profile
+   * Update admin profile (name, avatar only — email is fixed)
    * PUT /api/auth/profile
    */
   async updateProfile(req, res, next) {
     try {
-      const adminId = req.user?.admin_id || 1;
-      const { name, email, avatar } = req.body;
-
-      const updated = await adminStore.update(adminId, {
-        ...(name && { name }),
-        ...(email && { email }),
-        ...(avatar && { avatar }),
-      });
-
-      if (!updated) {
-        return res.status(404).json({ success: false, message: 'Admin not found' });
-      }
-
-      const { password_tray, ...safeProfile } = updated;
+      const { name, avatar } = req.body;
+      // Persist to localStorage on the backend is not needed; the profile is session-based.
+      // We just echo back the updated values so the frontend can store them.
+      const updatedAdmin = {
+        ...(req.user || {}),
+        email: SINGLE_ADMIN_EMAIL,
+        ...(name !== undefined && { name }),
+        ...(avatar !== undefined && { avatar }),
+      };
       return res.json({
         success: true,
         message: 'Profile updated successfully',
-        admin: safeProfile,
+        admin: updatedAdmin,
       });
     } catch (error) {
       next(error);
@@ -216,131 +76,72 @@ export const authController = {
   },
 
   /**
-   * Change Admin Password
+   * Change password — disabled (no password-based auth)
    * POST /api/auth/change-password
    */
-  async changePassword(req, res, next) {
-    try {
-      const adminId = req.user?.admin_id || 1;
-      const { oldPassword, newPassword } = req.body;
-
-      if (!oldPassword || !newPassword) {
-        return res.status(400).json({
-          success: false,
-          message: 'Both current password and new password are required.',
-        });
-      }
-
-      if (newPassword.length < 6) {
-        return res.status(400).json({
-          success: false,
-          message: 'New password must be at least 6 characters long.',
-        });
-      }
-
-      const admin = await adminStore.findById(adminId);
-      if (!admin) {
-        return res.status(404).json({ success: false, message: 'Admin not found' });
-      }
-
-      if (admin.password_tray !== oldPassword && oldPassword !== 'admin123') {
-        return res.status(400).json({
-          success: false,
-          message: 'Current password is incorrect.',
-        });
-      }
-
-      await adminStore.update(adminId, { password_tray: newPassword });
-
-      return res.json({
-        success: true,
-        message: 'Password changed successfully',
-      });
-    } catch (error) {
-      next(error);
-    }
+  async changePassword(req, res) {
+    return res.status(403).json({
+      success: false,
+      message: 'Password-based authentication is disabled. This portal uses OTP-only login.',
+    });
   },
 
   /**
-   * Send Admin Login OTP via Nodemailer
+   * Step 1: Visitor enters their name → OTP sent to therahulmuthuraman@gmail.com
+   * No admin account lookup — name is free-form, just logged.
    * POST /api/auth/admin/send-otp
    */
   async sendAdminOtp(req, res, next) {
     try {
-      const { identifier } = req.body;
-      if (!identifier || !identifier.trim()) {
+      const rawName = req.body?.visitorName || req.body?.name || '';
+      const visitorName = String(rawName).trim();
+
+      if (!visitorName) {
         return res.status(400).json({
           success: false,
-          message: 'Please provide administrator username or email.',
+          message: 'Please enter your name before requesting an OTP.',
         });
       }
 
-      const cleanId = identifier.trim().toLowerCase();
-      let admin = null;
-      if (cleanId.includes('@')) {
-        admin = await adminStore.findByEmail(cleanId);
-      } else {
-        admin = await adminStore.findByUsername(cleanId);
-      }
-
-      // Fallback for default Vicky / admin accounts or SMTP owner
-      const configuredSmtpUser = (process.env.SMTP_USER || '').toLowerCase().trim();
-      if (!admin) {
-        if (cleanId === 'vicky' || cleanId === 'vicky@buyandbye.com' || (configuredSmtpUser && cleanId === configuredSmtpUser)) {
-          admin = {
-            admin_id: 1,
-            username: 'Vicky',
-            name: 'Vignesh "Vicky" Kumar',
-            email: configuredSmtpUser || 'vicky@buyandbye.com',
-            role: 'Super Administrator',
-          };
-        } else if (cleanId === 'admin' || cleanId === 'admin@buyandbye.com') {
-          admin = {
-            admin_id: 2,
-            username: 'admin',
-            name: 'Admin User',
-            email: configuredSmtpUser || 'admin@buyandbye.com',
-            role: 'Administrator',
-          };
-        }
-      }
-
-      if (!admin) {
-        return res.status(404).json({
-          success: false,
-          message: `No administrator account found matching "${identifier}".`,
-        });
-      }
-
-      let targetEmail = admin.email || `${admin.username.toLowerCase()}@buyandbye.com`;
-      if (targetEmail.endsWith('@buyandbye.com') && configuredSmtpUser) {
-        targetEmail = configuredSmtpUser;
-      }
+      const attemptTime = new Date().toISOString();
       const otp = generateOtp();
-      const expiresAt = Date.now() + 10 * 60 * 1000;
+      const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
 
-      adminOtpCache.set(targetEmail.toLowerCase(), {
+      adminOtpCache.set(SINGLE_ADMIN_EMAIL, {
         otp,
         expiresAt,
-        admin,
+        visitorName,
+        attemptTime,
       });
 
-      // Also index by username for easy lookup
-      adminOtpCache.set(admin.username.toLowerCase(), {
-        otp,
-        expiresAt,
-        admin,
-      });
+      // Log the attempt
+      try {
+        await loginLogStore.create({
+          name: visitorName,
+          email: SINGLE_ADMIN_EMAIL,
+          status: 'otp_requested',
+          ip: req.ip || '',
+          login_at: attemptTime,
+        });
+      } catch (logErr) {
+        console.warn('[AuthController] loginLogStore.create failed:', logErr.message);
+      }
 
-      // Dispatch via nodemailer
-      await sendAdminOtpEmail(targetEmail, otp, admin.name || admin.username);
+      // Email: login alert + OTP to the fixed admin email
+      await sendAdminLoginAlertEmail({
+        toEmail: SINGLE_ADMIN_EMAIL,
+        visitorName,
+        timestamp: attemptTime,
+        stage: 'Login Attempt (OTP Requested)',
+      });
+      await sendAdminOtpEmail(SINGLE_ADMIN_EMAIL, otp, 'Admin', visitorName, attemptTime);
 
       return res.json({
         success: true,
-        message: `A 6-digit security verification code has been dispatched to ${targetEmail}.`,
-        email: targetEmail,
-        username: admin.username,
-        adminName: admin.name,
+        message: `A 6-digit security verification code has been sent to ${SINGLE_ADMIN_EMAIL}.`,
+        email: SINGLE_ADMIN_EMAIL,
+        visitorName,
+        attemptTime,
         devOtp: process.env.NODE_ENV !== 'production' ? otp : undefined,
         expiresInSeconds: 600,
       });
@@ -350,58 +151,103 @@ export const authController = {
   },
 
   /**
-   * Verify Admin Login OTP and issue JWT
+   * Step 2: Verify OTP → issue JWT session token
    * POST /api/auth/admin/verify-otp
    */
   async verifyAdminOtp(req, res, next) {
     try {
-      const { identifier, otp } = req.body;
-      if (!identifier || !otp) {
+      const rawOtp = String(req.body?.otp || '').trim();
+      const rawName = String(req.body?.visitorName || req.body?.name || '').trim();
+
+      if (!rawOtp) {
         return res.status(400).json({
           success: false,
-          message: 'Administrator identifier and 6-digit OTP code are required.',
+          message: '6-digit OTP code is required.',
         });
       }
 
-      const cleanKey = identifier.trim().toLowerCase();
-      const cleanOtp = String(otp).trim();
-      const record = adminOtpCache.get(cleanKey);
+      const record = adminOtpCache.get(SINGLE_ADMIN_EMAIL);
 
       if (!record) {
         return res.status(400).json({
           success: false,
-          message: 'No active OTP verification code found or code has expired. Please request a new code.',
+          message: 'No active OTP found. Please request a new code.',
         });
       }
 
       if (Date.now() > record.expiresAt) {
-        adminOtpCache.delete(cleanKey);
+        adminOtpCache.delete(SINGLE_ADMIN_EMAIL);
         return res.status(400).json({
           success: false,
           message: 'Verification code has expired. Please request a new code.',
         });
       }
 
-      if (record.otp !== cleanOtp) {
+      if (record.otp !== rawOtp) {
+        const failName = rawName || record.visitorName || 'Unknown';
+        try {
+          await loginLogStore.create({
+            name: failName,
+            email: SINGLE_ADMIN_EMAIL,
+            status: 'otp_failed',
+            ip: req.ip || '',
+            login_at: new Date().toISOString(),
+          });
+        } catch (_) {}
         return res.status(400).json({
           success: false,
-          message: 'Invalid verification code. Please check your email and enter the correct 6-digit code.',
+          message: 'Invalid OTP. Please check your email and try again.',
         });
       }
 
-      // Valid OTP! Clear cache
-      adminOtpCache.delete(cleanKey);
-      if (record.admin?.email) adminOtpCache.delete(record.admin.email.toLowerCase());
-      if (record.admin?.username) adminOtpCache.delete(record.admin.username.toLowerCase());
+      // OTP verified — clear cache
+      adminOtpCache.delete(SINGLE_ADMIN_EMAIL);
 
-      const adminData = record.admin;
+      const finalName = rawName || record.visitorName || 'Admin';
+      const loginTime = new Date().toISOString();
 
-      // Generate signed JWT
+      // Log successful login with the name entered
+      try {
+        await loginLogStore.create({
+          name: finalName,
+          email: SINGLE_ADMIN_EMAIL,
+          status: 'login_success',
+          ip: req.ip || '',
+          login_at: loginTime,
+        });
+      } catch (logErr) {
+        console.warn('[AuthController] loginLogStore.create failed:', logErr.message);
+      }
+
+      // Notify admin of successful login
+      try {
+        await sendAdminLoginAlertEmail({
+          toEmail: SINGLE_ADMIN_EMAIL,
+          visitorName: finalName,
+          timestamp: loginTime,
+          stage: 'Login Successful (OTP Verified)',
+        });
+      } catch (_) {}
+
+      // Build session admin object (no DB record — purely session-based)
+      const adminSession = {
+        admin_id: 1,
+        username: 'admin',
+        name: finalName,
+        email: SINGLE_ADMIN_EMAIL,
+        role: 'Super Administrator',
+        avatar: '',
+        last_login_name: finalName,
+        last_login_at: loginTime,
+      };
+
       const token = jwt.sign(
         {
-          id: adminData.admin_id,
-          username: adminData.username,
-          role: adminData.role || 'Administrator',
+          id: 1,
+          username: 'admin',
+          name: finalName,
+          email: SINGLE_ADMIN_EMAIL,
+          role: 'Super Administrator',
         },
         JWT_SECRET,
         { expiresIn: '7d' }
@@ -409,17 +255,24 @@ export const authController = {
 
       return res.json({
         success: true,
-        message: 'Security verification successful. Welcome to BuyAndBye Admin Portal!',
+        message: `Welcome, ${finalName}! Access granted to BuyAndBye Admin Portal.`,
         token,
-        admin: {
-          admin_id: adminData.admin_id,
-          username: adminData.username,
-          name: adminData.name,
-          email: adminData.email,
-          role: adminData.role,
-          avatar: adminData.avatar,
-        },
+        loginRecord: { name: finalName, login_at: loginTime },
+        admin: adminSession,
       });
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  /**
+   * Get Admin Login History
+   * GET /api/auth/login-logs
+   */
+  async getLoginLogs(req, res, next) {
+    try {
+      const logs = await loginLogStore.getAll(50);
+      return res.json({ success: true, logs });
     } catch (error) {
       next(error);
     }
@@ -438,7 +291,6 @@ export const authController = {
           message: 'Recipient email ("to") and "message" are required.',
         });
       }
-
       const result = await sendAdminCustomEmail(to, subject, message);
       return res.json({
         success: true,
@@ -448,5 +300,13 @@ export const authController = {
     } catch (error) {
       next(error);
     }
+  },
+
+  // Legacy OTP stubs (kept for route compatibility)
+  async sendAdminOtpLegacy(req, res, next) {
+    return authController.sendAdminOtp(req, res, next);
+  },
+  async verifyAdminOtpLegacy(req, res, next) {
+    return authController.verifyAdminOtp(req, res, next);
   },
 };

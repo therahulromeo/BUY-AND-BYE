@@ -31,14 +31,53 @@ export function getTransporter() {
 }
 
 /**
+ * Attempt to send an email. Returns { sent, provider, otp? }.
+ * Falls back to console logging with a clear DEV OTP notice when SMTP is unavailable.
+ */
+async function trySendMail(mailOptions, context = '') {
+  const mailer = getTransporter();
+
+  if (mailer) {
+    try {
+      const info = await mailer.sendMail(mailOptions);
+      console.log(`[EmailService] ✅ Email sent (${context}) to ${mailOptions.to}: ${info.messageId}`);
+      return { sent: true, provider: 'smtp', messageId: info.messageId };
+    } catch (err) {
+      console.error(`[EmailService] ❌ SMTP FAILED (${context}): ${err.message}`);
+      console.error(`[EmailService]    Code: ${err.code} | ResponseCode: ${err.responseCode}`);
+      if (err.responseCode === 535 || err.code === 'EAUTH') {
+        console.error('[EmailService] 🔑 CAUSE: Gmail App Password is invalid or revoked.');
+        console.error('[EmailService]    FIX : Generate a new App Password at https://myaccount.google.com/apppasswords');
+        console.error('[EmailService]         then update SMTP_PASS in buyandbye-backend/.env');
+      }
+      // Fall through to dev-console fallback below
+    }
+  } else {
+    console.warn('[EmailService] ⚠️  No SMTP transporter — SMTP_USER/SMTP_PASS not set in .env');
+  }
+
+  // Dev fallback: log OTP to console clearly
+  const otp = mailOptions._devOtp;
+  const divider = '='.repeat(60);
+  console.log(`\n${divider}`);
+  console.log(`[EmailService / DEV FALLBACK] 📧 ${context}`);
+  console.log(`  To      : ${mailOptions.to}`);
+  console.log(`  Subject : ${mailOptions.subject}`);
+  if (otp) {
+    console.log(`  OTP     : \x1b[33m\x1b[1m${otp}\x1b[0m  ← use this in the browser`);
+  }
+  console.log(`${divider}\n`);
+  return { sent: true, provider: 'dev-console', otp };
+}
+
+/**
  * Send Customer OTP Verification Email
  * @param {string} toEmail 
  * @param {string} otp 
  */
 export async function sendOtpEmail(toEmail, otp) {
-  const mailer = getTransporter();
-
   const mailOptions = {
+    _devOtp: otp,
     from: process.env.SMTP_FROM || '"BUY & BYE" <noreply@buyandbye.com>',
     to: toEmail,
     subject: `${otp} is your BUY & BYE Verification Code`,
@@ -51,7 +90,6 @@ export async function sendOtpEmail(toEmail, otp) {
           </h1>
           <p style="color: #64748b; font-size: 13px; margin: 4px 0 0 0; text-transform: uppercase; letter-spacing: 0.5px;">Premium Men's Clothing</p>
         </div>
-
         <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; text-align: center; margin-bottom: 24px;">
           <p style="margin: 0 0 12px 0; font-size: 14px; color: #334155; font-weight: 600;">Your One-Time Password (OTP)</p>
           <div style="font-size: 36px; font-weight: 800; letter-spacing: 6px; color: #0056D2; font-family: monospace; padding: 10px 0;">
@@ -59,33 +97,13 @@ export async function sendOtpEmail(toEmail, otp) {
           </div>
           <p style="margin: 8px 0 0 0; font-size: 12px; color: #64748b;">Valid for the next 10 minutes</p>
         </div>
-
-        <p style="color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 16px 0;">
-          Use this code to verify your email address and securely log in to your <strong>BUY &amp; BYE</strong> account.
-        </p>
-
         <p style="color: #94a3b8; font-size: 12px; line-height: 1.4; margin: 0; border-top: 1px solid #f1f5f9; padding-top: 16px;">
           If you didn't request this verification code, please ignore this email. Never share your OTP with anyone.
         </p>
       </div>
     `,
   };
-
-  if (mailer) {
-    try {
-      const info = await mailer.sendMail(mailOptions);
-      console.log(`[EmailService] Customer OTP email sent to ${toEmail}: ${info.messageId}`);
-      return { sent: true, provider: 'smtp', messageId: info.messageId };
-    } catch (err) {
-      console.warn(`[EmailService] Failed sending customer OTP email to ${toEmail}:`, err.message);
-    }
-  }
-
-  // Fallback: log to console
-  console.log(`=======================================================`);
-  console.log(`[EmailService / DEV MODE] 📧 Customer OTP for ${toEmail}: ${otp}`);
-  console.log(`=======================================================`);
-  return { sent: true, provider: 'dev-console', otp };
+  return trySendMail(mailOptions, `Customer OTP → ${toEmail}`);
 }
 
 /**
@@ -94,14 +112,24 @@ export async function sendOtpEmail(toEmail, otp) {
  * @param {string} otp 
  * @param {string} adminName
  */
-export async function sendAdminOtpEmail(toEmail, otp, adminName = 'Administrator') {
+export async function sendAdminOtpEmail(
+  toEmail,
+  otp,
+  adminName = 'Administrator',
+  visitorName = '',
+  attemptTime = ''
+) {
   const mailer = getTransporter();
+  const formattedTime = attemptTime
+    ? new Date(attemptTime).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'medium' })
+    : new Date().toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'medium' });
+  const requesterLabel = visitorName ? `${visitorName}` : 'Unknown User';
 
   const mailOptions = {
     from: process.env.SMTP_FROM || '"BuyAndBye Security" <security@buyandbye.com>',
     to: toEmail,
-    subject: `[BuyAndBye Admin] Security Verification Code: ${otp}`,
-    text: `Hello ${adminName},\n\nYour BuyAndBye Admin Portal login verification code is: ${otp}.\n\nThis security code expires in 10 minutes.\nIf you did not request this code, contact your system supervisor immediately.`,
+    subject: `[BuyAndBye Admin] Login Alert & OTP (${otp}) - ${requesterLabel}`,
+    text: `Hello ${adminName},\n\nA login attempt was initiated by "${requesterLabel}" at ${formattedTime}.\n\nYour BuyAndBye Admin Portal login verification code is: ${otp}.\n\nThis security code expires in 10 minutes.\nIf you did not authorize this login attempt, do not share the OTP.`,
     html: `
       <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 540px; margin: 0 auto; padding: 28px; border: 1.5px solid #0f172a; border-radius: 14px; background-color: #ffffff;">
         <div style="background-color: #0f172a; padding: 18px 24px; border-radius: 10px; text-align: center; margin-bottom: 24px;">
@@ -111,13 +139,18 @@ export async function sendAdminOtpEmail(toEmail, otp, adminName = 'Administrator
           <p style="color: #94a3b8; font-size: 12px; margin: 4px 0 0 0; text-transform: uppercase; letter-spacing: 1px;">Security &amp; 2-Factor Authentication</p>
         </div>
 
-        <p style="color: #1e293b; font-size: 15px; margin: 0 0 16px 0; font-weight: 600;">
+        <p style="color: #1e293b; font-size: 15px; margin: 0 0 12px 0; font-weight: 600;">
           Hello ${adminName},
         </p>
 
-        <p style="color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 20px 0;">
-          A login attempt to the BuyAndBye Administrator Control Center was initiated for your administrator account (<code>${toEmail}</code>). Please use the security verification code below to authenticate:
+        <p style="color: #475569; font-size: 14px; line-height: 1.5; margin: 0 0 16px 0;">
+          A login attempt to the BuyAndBye Administrator Control Center was initiated for <code>${toEmail}</code>:
         </p>
+
+        <div style="background-color: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 16px; margin-bottom: 20px; font-size: 13px; color: #1e293b;">
+          <div><strong>User Name:</strong> ${requesterLabel}</div>
+          <div style="margin-top: 4px;"><strong>Attempt Time:</strong> ${formattedTime}</div>
+        </div>
 
         <div style="background-color: #f1f5f9; border: 2px dashed #3b82f6; border-radius: 10px; padding: 22px; text-align: center; margin-bottom: 24px;">
           <div style="font-size: 12px; text-transform: uppercase; color: #64748b; font-weight: 700; letter-spacing: 1.5px; margin-bottom: 8px;">
@@ -133,7 +166,7 @@ export async function sendAdminOtpEmail(toEmail, otp, adminName = 'Administrator
 
         <div style="background-color: #fef2f2; border-left: 4px solid #ef4444; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px;">
           <p style="margin: 0; font-size: 12.5px; color: #991b1b; line-height: 1.45;">
-            <strong>Important Security Notice:</strong> Never share this verification code with anyone. BuyAndBye staff will never ask for your code. If you did not initiate this login, change your credentials immediately.
+            <strong>Important Security Notice:</strong> Never share this verification code with anyone. If you did not authorize this login attempt, ignore this code.
           </p>
         </div>
 
@@ -156,9 +189,39 @@ export async function sendAdminOtpEmail(toEmail, otp, adminName = 'Administrator
 
   // Fallback: log to console
   console.log(`=======================================================`);
-  console.log(`[EmailService / ADMIN DEV MODE] 🛡️ Admin OTP for ${toEmail}: ${otp}`);
+  console.log(`[EmailService / ADMIN DEV MODE] 🛡️ Admin OTP for ${toEmail} (${requesterLabel} @ ${formattedTime}): ${otp}`);
   console.log(`=======================================================`);
   return { sent: true, provider: 'dev-console', otp };
+}
+
+/**
+ * Send Administrator Login Notification Email
+ */
+export async function sendAdminLoginAlertEmail({ toEmail, visitorName, timestamp, stage = 'Login Attempt' }) {
+  const formattedTime = new Date(timestamp || Date.now()).toLocaleString('en-IN', {
+    dateStyle: 'medium',
+    timeStyle: 'medium',
+  });
+  const displayName = visitorName || 'Unknown User';
+
+  const mailOptions = {
+    from: process.env.SMTP_FROM || '"BuyAndBye Security" <security@buyandbye.com>',
+    to: toEmail,
+    subject: `[BuyAndBye Admin] ${stage}: ${displayName}`,
+    text: `BuyAndBye Admin Security Notification\n\nEvent: ${stage}\nUser Name: ${displayName}\nTime: ${formattedTime}\nAccount: ${toEmail}`,
+    html: `
+      <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; max-width: 520px; margin: 0 auto; padding: 24px; border: 1px solid #cbd5e1; border-radius: 12px; background-color: #ffffff;">
+        <h2 style="margin: 0 0 12px 0; color: #0f172a; font-size: 18px;">BuyAndBye Admin &bull; ${stage}</h2>
+        <div style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 14px; font-size: 13px; color: #1e293b;">
+          <div><strong>Name Entered:</strong> ${displayName}</div>
+          <div style="margin-top: 6px;"><strong>Time:</strong> ${formattedTime}</div>
+          <div style="margin-top: 6px;"><strong>Status:</strong> ${stage}</div>
+        </div>
+      </div>
+    `,
+  };
+
+  return trySendMail(mailOptions, `Admin login alert (${stage}) → ${toEmail}`);
 }
 
 /**

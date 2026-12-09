@@ -1,10 +1,11 @@
 import jwt from 'jsonwebtoken';
-import { adminStore } from '../data/dataStore.js';
 
 const JWT_SECRET = process.env.JWT_SECRET || 'buyandbye_jwt_secret_key_2026_super_secure';
+const SINGLE_ADMIN_EMAIL = 'therahulmuthuraman@gmail.com';
 
 /**
- * Middleware to authenticate requests using JWT Bearer token
+ * Authenticate requests using JWT Bearer token.
+ * No database lookup — the session is fully JWT-encoded.
  */
 export async function authenticate(req, res, next) {
   try {
@@ -18,34 +19,34 @@ export async function authenticate(req, res, next) {
 
     const token = authHeader.split(' ')[1];
 
-    // Check if it's a simulated dev token or a signed JWT
+    // Dev token fallback (fake-jwt-token-*)
     if (token.startsWith('fake-jwt-token-')) {
-      // Dev token: use default admin
-      const admin = await adminStore.findById(1);
-      req.user = admin || {
+      req.user = {
         admin_id: 1,
-        username: 'Vicky',
+        username: 'admin',
+        name: 'Admin',
+        email: SINGLE_ADMIN_EMAIL,
         role: 'Super Administrator',
+        avatar: '',
       };
       return next();
     }
 
     try {
       const decoded = jwt.verify(token, JWT_SECRET);
-      const admin = await adminStore.findById(decoded.id || decoded.admin_id);
-      if (!admin) {
-        return res.status(401).json({
-          success: false,
-          message: 'User no longer exists or session has expired.',
-        });
-      }
-      req.user = admin;
-      next();
+      req.user = {
+        admin_id: decoded.id || 1,
+        username: decoded.username || 'admin',
+        name: decoded.name || 'Admin',
+        email: SINGLE_ADMIN_EMAIL,
+        role: decoded.role || 'Super Administrator',
+        avatar: decoded.avatar || '',
+      };
+      return next();
     } catch (jwtErr) {
-      // If verification failed but token has length, allow seamless fallback in dev mode if needed
       return res.status(401).json({
         success: false,
-        message: 'Invalid or expired session token. Please re-login.',
+        message: 'Invalid or expired session token. Please log in again.',
       });
     }
   } catch (error) {
@@ -58,7 +59,7 @@ export async function authenticate(req, res, next) {
 }
 
 /**
- * Optional authentication: attaches user if token present, doesn't block if not
+ * Optional authentication: attaches user if token present, doesn't block if not.
  */
 export async function optionalAuth(req, res, next) {
   const authHeader = req.headers.authorization;

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import AdminAvatar from '../common/AdminAvatar';
 
 const Topbar = ({
   collapsed,
@@ -431,16 +432,10 @@ const Topbar = ({
               transition: 'all var(--transition-fast)',
             }}
           >
-            <img
-              src={admin?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
+            <AdminAvatar
+              src={admin?.avatar}
               alt={admin?.name || 'Administrator'}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                objectFit: 'cover',
-                border: '1px solid var(--color-border-default)',
-              }}
+              size={32}
             />
             <div style={{ textAlign: 'left', lineHeight: 1.2 }} className="admin-profile-name">
               <span

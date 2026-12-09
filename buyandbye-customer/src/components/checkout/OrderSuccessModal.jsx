@@ -64,24 +64,32 @@ export default function OrderSuccessModal({ order, onClose }) {
   const timelineInfo = getTimelineProgress(order.order_status);
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
+    <div style={{ minHeight: '82vh', background: '#F8FAFC', padding: '2rem 1.5rem' }}>
       <div
-        className="modal-card"
-        style={{ maxWidth: '680px', maxHeight: '92vh', overflowY: 'auto' }}
-        onClick={(e) => e.stopPropagation()}
+        style={{
+          maxWidth: '780px',
+          width: '100%',
+          margin: '0 auto',
+          background: '#FFFFFF',
+          borderRadius: '16px',
+          border: '1px solid var(--border-light)',
+          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.05)',
+          position: 'relative',
+          overflow: 'hidden',
+        }}
       >
         <button
           type="button"
           className="drawer-close-btn"
           onClick={onClose}
-          title="Close"
-          aria-label="Close modal"
+          title="Back to Store"
+          aria-label="Back to Store"
           style={{ position: 'absolute', top: '1rem', right: '1rem', zIndex: 10 }}
         >
           <X size={18} />
         </button>
 
-        <div className="success-card" style={{ padding: 'clamp(1rem, 3.5vw, 1.75rem)' }}>
+        <div className="success-card" style={{ padding: 'clamp(1.25rem, 3.5vw, 2rem)' }}>
           {/* Success Checkmark & Celebration Header */}
           <div className="success-icon-wrap" style={{ width: '64px', height: '64px', marginBottom: '1rem' }}>
             <CheckCircle2 size={38} />

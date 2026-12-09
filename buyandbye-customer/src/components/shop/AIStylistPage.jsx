@@ -19,6 +19,30 @@ import {
   Sparkles,
 } from 'lucide-react';
 
+const UNAVAILABLE_TERMS = [
+  'trouser', 'trousers', 'blazer', 'blazers', 'hoodie', 'hoodies', 'jacket', 'jackets',
+  'kurta', 'kurtas', 'suit', 'suits', 'shorts', 'belt', 'belts', 'sock', 'socks',
+  'cap', 'caps', 'hat', 'hats', 'tie', 'ties', 'sweater', 'sweaters',
+];
+
+function filterAvailableQuickPrompts(prompts, products = []) {
+  if (!Array.isArray(prompts)) return [];
+  return prompts.filter((prompt) => {
+    const lower = String(prompt || '').toLowerCase();
+    for (const term of UNAVAILABLE_TERMS) {
+      if (new RegExp(`\\b${term}\\b`, 'i').test(lower)) {
+        const stem = term.replace(/s$/, '');
+        const exists = products.some((p) => {
+          const hay = `${p.product_name || ''} ${p.category_name || ''} ${p.type || ''} ${p.sub_category || ''}`.toLowerCase();
+          return hay.includes(stem);
+        });
+        if (!exists) return false;
+      }
+    }
+    return true;
+  });
+}
+
 const DEFAULT_QUICK_PROMPTS = [
   'Office wear combo',
   'Casual wear combo',
@@ -436,29 +460,21 @@ export default function AIStylistPage({ onBack }) {
   } = useStore();
   const { showToast } = useToast();
 
-  // Identify the buyer's most recent purchased item
+  // Identify the buyer's most recent purchased item (strictly scoped to current logged-in user's orders)
   const lastPurchasedItem = useMemo(() => {
-    if (orders && orders.length > 0) {
-      const sortedOrders = [...orders].sort((a, b) => {
-        const timeB = new Date(b.created_at || b.date || 0).getTime();
-        const timeA = new Date(a.created_at || a.date || 0).getTime();
-        return timeB - timeA;
-      });
-      for (const ord of sortedOrders) {
-        if (ord.items && ord.items.length > 0) {
-          return ord.items[0];
-        }
+    if (!customerProfile || !orders || orders.length === 0) return null;
+    const sortedOrders = [...orders].sort((a, b) => {
+      const timeB = new Date(b.created_at || b.date || 0).getTime();
+      const timeA = new Date(a.created_at || a.date || 0).getTime();
+      return timeB - timeA;
+    });
+    for (const ord of sortedOrders) {
+      if (ord.items && ord.items.length > 0) {
+        return ord.items[0];
       }
     }
-    if (lastPlacedOrder && lastPlacedOrder.items && lastPlacedOrder.items.length > 0) {
-      return lastPlacedOrder.items[0];
-    }
-    const localLast = orderService.getLastOrder();
-    if (localLast && localLast.items && localLast.items.length > 0) {
-      return localLast.items[0];
-    }
     return null;
-  }, [orders, lastPlacedOrder]);
+  }, [customerProfile, orders]);
 
   // Full product details for the last purchased item (for side comparison)
   const fullLastProduct = useMemo(() => {
@@ -581,7 +597,7 @@ export default function AIStylistPage({ onBack }) {
             },
           ]);
           if (Array.isArray(res.suggestedPrompts) && res.suggestedPrompts.length > 0) {
-            setQuickPrompts(res.suggestedPrompts);
+            setQuickPrompts(filterAvailableQuickPrompts(res.suggestedPrompts, products));
           }
         }
       } catch (err) {
@@ -754,10 +770,10 @@ export default function AIStylistPage({ onBack }) {
       }
 
       if (Array.isArray(finalRes.suggestedPrompts) && finalRes.suggestedPrompts.length > 0) {
-        const filteredPrompts = returnedWishlistPairs.length > 0
+        const basePrompts = returnedWishlistPairs.length > 0
           ? finalRes.suggestedPrompts.filter((p) => !/fresh\s*combo/i.test(p))
           : finalRes.suggestedPrompts;
-        setQuickPrompts(filteredPrompts);
+        setQuickPrompts(filterAvailableQuickPrompts(basePrompts, products));
       }
 
       const assistantMessage = {
@@ -1518,6 +1534,21 @@ export default function AIStylistPage({ onBack }) {
                             e.currentTarget.style.boxShadow = '0 2px 6px rgba(0,0,0,0.04)';
                           }}
                         >
+                          {p.alreadyOwnedTag && (
+                            <div
+                              style={{
+                                backgroundColor: '#FEF3C7',
+                                color: '#92400E',
+                                fontSize: '0.68rem',
+                                fontWeight: 700,
+                                padding: '4px 8px',
+                                textAlign: 'center',
+                                borderBottom: '1px solid #FDE68A',
+                              }}
+                            >
+                              {p.alreadyOwnedTag}
+                            </div>
+                          )}
                           {/* Image */}
                           <div
                             style={{

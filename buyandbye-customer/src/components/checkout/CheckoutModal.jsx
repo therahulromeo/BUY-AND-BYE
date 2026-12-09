@@ -65,18 +65,54 @@ export default function CheckoutModal({ onOrderSuccess }) {
     setFormData((prev) => ({ ...prev, [e.target.name]: e.target.value }));
   };
 
-  const handleNextStep = (e) => {
+  const handleNextStep = async (e) => {
     e.preventDefault();
     if (!formData.name || !formData.email || !formData.phone || !formData.street || !formData.city || !formData.postal_code) {
       showToast('Please fill in all mandatory address fields', 'warning');
       return;
     }
+
+    const cleanPhone = (formData.phone || '').replace(/\D/g, '').slice(-10);
+    if (cleanPhone.length !== 10) {
+      showToast('Please enter a valid 10-digit phone number', 'warning');
+      return;
+    }
+
+    const currentEmail = (customerProfile?.email || formData.email || '').trim().toLowerCase();
+    try {
+      const dupRes = await orderService.checkDuplicateAccount('', cleanPhone);
+      const regEmail = (dupRes?.data?.registeredEmail || '').trim().toLowerCase();
+      if (dupRes?.success && dupRes.data?.alreadyRegistered && (!regEmail || regEmail !== currentEmail)) {
+        showToast('this number is already registered', 'error');
+        return;
+      }
+    } catch {
+      // ignore network error
+    }
+
     setStep(2);
   };
 
   const handlePlaceOrder = async () => {
     setSubmitting(true);
     try {
+      // Strictly disallow using a phone number already registered with another account
+      const cleanPhone = (formData.phone || '').replace(/\D/g, '').slice(-10);
+      const currentEmail = (customerProfile?.email || formData.email || '').trim().toLowerCase();
+      if (cleanPhone.length >= 10) {
+        try {
+          const dupRes = await orderService.checkDuplicateAccount('', cleanPhone);
+          const regEmail = (dupRes?.data?.registeredEmail || '').trim().toLowerCase();
+          if (dupRes?.success && dupRes.data?.alreadyRegistered && regEmail && regEmail !== currentEmail) {
+            showToast('This phone number is already registered with another account. Please use a different phone number.', 'error');
+            setSubmitting(false);
+            return;
+          }
+        } catch {
+          // ignore network check error
+        }
+      }
+
       const payload = {
         customer: {
           name: formData.name,

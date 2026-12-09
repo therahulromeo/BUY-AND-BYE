@@ -47,22 +47,28 @@ const Dashboard = () => {
   });
   const [recentOrders, setRecentOrders] = useState([]);
   const [lowStockList, setLowStockList] = useState([]);
+  const [allOrders, setAllOrders] = useState([]);
+  const [allProducts, setAllProducts] = useState([]);
   const [analytics, setAnalytics] = useState(null);
-  const [dateRange, setDateRange] = useState('30d');
+  const [dateRange, setDateRange] = useState('today');
 
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
-      const [statsData, ordersData, lowStockItems, analyticsData] = await Promise.all([
+      const [statsData, ordersData, productsData, analyticsData] = await Promise.all([
         orderService.getStats(),
         orderService.getAll({ sortBy: 'date', sortOrder: 'desc' }),
-        productService.getAll({ status: 'low_stock' }),
+        productService.getAll(),
         reportService.getAnalytics(dateRange),
       ]);
 
       setStats(statsData);
-      setRecentOrders(ordersData.slice(0, 5));
-      setLowStockList(lowStockItems.slice(0, 4));
+      setAllOrders(ordersData || []);
+      setAllProducts(productsData || []);
+      const lowItems = (productsData || []).filter(
+        (p) => Number(p.stock) <= (Number(p.min_stock) || 10)
+      );
+      setLowStockList(lowItems.slice(0, 4));
       setAnalytics(analyticsData);
     } catch (err) {
       console.error('Failed to load dashboard data:', err);
@@ -75,50 +81,107 @@ const Dashboard = () => {
     fetchDashboardData();
   }, [dateRange]);
 
+  const DATE_RANGE_LABELS = {
+    today: 'Today',
+    '7d': 'Last 7 Days',
+    '30d': 'Last 30 Days',
+    '90d': 'This Quarter',
+    '12m': 'Past 12 Months',
+  };
+
+  const getRangeStartDate = (range) => {
+    const now = new Date();
+    if (range === 'today') {
+      return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    }
+    const daysMap = { '7d': 7, '30d': 30, '90d': 90, '12m': 365 };
+    const days = daysMap[range] || 30;
+    return new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+  };
+
+  const rangeStart = getRangeStartDate(dateRange);
+  const filteredOrders = allOrders.filter((o) => {
+    const rawDate = o.date || o.created_at || o.createdAt;
+    if (!rawDate) return false;
+    const d = new Date(rawDate);
+    if (Number.isNaN(d.getTime())) return false;
+    return d >= rangeStart;
+  });
+
+  useEffect(() => {
+    setRecentOrders(filteredOrders.slice(0, 5));
+  }, [allOrders, dateRange]);
+
   if (loading && !analytics) {
     return <LoadingSpinner text="Loading dashboard metrics & charts..." />;
   }
 
-  const kpiCards = [
+  const rangeRevenue = filteredOrders
+    .filter((o) => (o.order_status || '').toLowerCase() !== 'cancelled')
+    .reduce((sum, o) => sum + (Number(o.total_amount) || 0), 0);
+
+  const rangeOrdersCount = filteredOrders.length;
+  const rangePendingCount = filteredOrders.filter(
+    (o) => ['pending', 'processing'].includes((o.order_status || '').toLowerCase())
+  ).length;
+
+  const totalStocksLeft = allProducts.reduce((sum, p) => sum + (Number(p.stock) || 0), 0);
+  const outOfStockCount = allProducts.filter((p) => Number(p.stock) === 0).length;
+  const rangeLabel = DATE_RANGE_LABELS[dateRange] || 'Selected Period';
+
+  const primaryKpiCards = [
     {
-      title: 'Total Revenue',
-      value: formatCurrency(stats.totalSales),
-      change: '+14.8%',
+      title: `Revenue (${rangeLabel})`,
+      value: formatCurrency(rangeRevenue),
+      badgeText: rangeLabel,
       isPositive: true,
       icon: DollarSign,
       color: '#2563eb',
       bgColor: '#eff6ff',
-      description: 'from last month',
+      description: 'excluding cancelled orders',
     },
     {
-      title: 'Total Orders',
-      value: stats.totalOrders.toLocaleString(),
-      change: '+8.2%',
-      isPositive: true,
+      title: `Number of Orders (${rangeLabel})`,
+      value: rangeOrdersCount.toLocaleString(),
+      badgeText: rangePendingCount > 0 ? `${rangePendingCount} pending` : 'All clear',
+      isPositive: rangePendingCount === 0,
       icon: ShoppingBag,
       color: '#0284c7',
       bgColor: '#f0f9ff',
-      description: 'all-time received',
+      description: `placed ${rangeLabel.toLowerCase()}`,
     },
+    {
+      title: 'Stocks Left',
+      value: `${totalStocksLeft.toLocaleString()} units`,
+      badgeText: outOfStockCount > 0 ? `${outOfStockCount} out of stock` : 'Healthy stock',
+      isPositive: outOfStockCount === 0,
+      icon: Package,
+      color: '#10b981',
+      bgColor: '#ecfdf5',
+      description: `across ${allProducts.length || stats.totalProducts} products`,
+    },
+  ];
+
+  const secondaryKpiCards = [
     {
       title: 'Active Products',
       value: stats.totalProducts.toLocaleString(),
-      change: '+3 new',
+      change: 'Catalog',
       isPositive: true,
       icon: Package,
       color: '#10b981',
       bgColor: '#ecfdf5',
-      description: 'catalog inventory',
+      description: 'listed items',
     },
     {
       title: 'Total Customers',
       value: stats.totalCustomers.toLocaleString(),
-      change: '+12.5%',
+      change: 'Registered',
       isPositive: true,
       icon: Users,
       color: '#8b5cf6',
       bgColor: '#f5f3ff',
-      description: 'registered buyers',
+      description: 'store accounts',
     },
     {
       title: 'Pending Orders',
@@ -133,7 +196,7 @@ const Dashboard = () => {
     {
       title: 'Low-Stock Alerts',
       value: stats.lowStockProducts.toString(),
-      change: 'Below safety limit',
+      change: 'Below threshold',
       isPositive: false,
       icon: AlertTriangle,
       color: '#ef4444',
@@ -155,6 +218,7 @@ const Dashboard = () => {
               onChange={(e) => setDateRange(e.target.value)}
               style={{ width: 'auto', height: '36px', fontSize: 'var(--font-size-xs)' }}
             >
+              <option value="today">Today</option>
               <option value="7d">Last 7 Days</option>
               <option value="30d">Last 30 Days</option>
               <option value="90d">This Quarter</option>
@@ -173,16 +237,105 @@ const Dashboard = () => {
         }
       />
 
-      {/* KPI Cards Grid */}
+      {/* Primary Focus KPIs: Revenue, Orders, Stocks Left */}
       <div
         style={{
           display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+          gap: 'var(--spacing-4)',
+          marginBottom: 'var(--spacing-5)',
+        }}
+      >
+        {primaryKpiCards.map((card, idx) => {
+          const Icon = card.icon;
+          return (
+            <div
+              key={idx}
+              className="admin-card"
+              style={{
+                padding: 'var(--spacing-5)',
+                position: 'relative',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                borderTop: `3px solid ${card.color}`,
+              }}
+            >
+              <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
+                <div>
+                  <span style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-muted)', fontWeight: 600, textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+                    {card.title}
+                  </span>
+                  <div
+                    style={{
+                      fontSize: '1.75rem',
+                      fontWeight: 800,
+                      color: 'var(--color-text-primary)',
+                      marginTop: '6px',
+                      lineHeight: 1.15,
+                    }}
+                  >
+                    {card.value}
+                  </div>
+                </div>
+                <div
+                  style={{
+                    width: '44px',
+                    height: '44px',
+                    borderRadius: 'var(--radius-md)',
+                    backgroundColor: card.bgColor,
+                    color: card.color,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Icon size={22} />
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  marginTop: 'var(--spacing-3)',
+                  fontSize: 'var(--font-size-xs)',
+                }}
+              >
+                <span
+                  style={{
+                    color: card.isPositive ? 'var(--color-success-text)' : 'var(--color-warning-text)',
+                    fontWeight: 600,
+                    backgroundColor: card.isPositive ? 'var(--color-success-bg)' : 'var(--color-warning-bg)',
+                    padding: '2px 8px',
+                    borderRadius: 'var(--radius-sm)',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    gap: '3px',
+                  }}
+                >
+                  {card.isPositive && <TrendingUp size={12} />}
+                  {card.badgeText}
+                </span>
+                <span style={{ color: 'var(--color-text-subtle)' }}>{card.description}</span>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Secondary Overview Details */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
           gap: 'var(--spacing-4)',
           marginBottom: 'var(--spacing-6)',
         }}
       >
-        {kpiCards.map((card, idx) => {
+        {secondaryKpiCards.map((card, idx) => {
           const Icon = card.icon;
           return (
             <div
@@ -203,7 +356,7 @@ const Dashboard = () => {
                   </span>
                   <div
                     style={{
-                      fontSize: '1.45rem',
+                      fontSize: '1.3rem',
                       fontWeight: 700,
                       color: 'var(--color-text-primary)',
                       marginTop: '4px',
@@ -214,8 +367,8 @@ const Dashboard = () => {
                 </div>
                 <div
                   style={{
-                    width: '40px',
-                    height: '40px',
+                    width: '36px',
+                    height: '36px',
                     borderRadius: 'var(--radius-md)',
                     backgroundColor: card.bgColor,
                     color: card.color,
@@ -225,7 +378,7 @@ const Dashboard = () => {
                     flexShrink: 0,
                   }}
                 >
-                  <Icon size={20} />
+                  <Icon size={18} />
                 </div>
               </div>
 
@@ -234,7 +387,7 @@ const Dashboard = () => {
                   display: 'flex',
                   alignItems: 'center',
                   gap: '6px',
-                  marginTop: 'var(--spacing-3)',
+                  marginTop: 'var(--spacing-2)',
                   fontSize: 'var(--font-size-xs)',
                 }}
               >
@@ -250,7 +403,6 @@ const Dashboard = () => {
                     gap: '2px',
                   }}
                 >
-                  {card.isPositive && <TrendingUp size={12} />}
                   {card.change}
                 </span>
                 <span style={{ color: 'var(--color-text-subtle)' }}>{card.description}</span>
@@ -382,7 +534,13 @@ const Dashboard = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {recentOrders.map((order) => (
+                  {recentOrders.length === 0 ? (
+                    <tr>
+                      <td colSpan={5} style={{ textAlign: 'center', padding: 'var(--spacing-6)', color: 'var(--color-text-muted)', fontSize: 'var(--font-size-xs)' }}>
+                        No orders placed {rangeLabel.toLowerCase()}.
+                      </td>
+                    </tr>
+                  ) : recentOrders.map((order) => (
                     <tr
                       key={order.order_id}
                       style={{ cursor: 'pointer' }}

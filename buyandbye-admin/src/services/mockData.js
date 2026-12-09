@@ -5,11 +5,11 @@
 
 export const INITIAL_ADMIN = {
   admin_id: 1,
-  username: 'Vicky',
-  email: 'vicky@buyandbye.com',
-  name: 'Vignesh "Vicky" Kumar',
+  username: 'admin',
+  email: 'therahulmuthuraman@gmail.com',
+  name: 'Rahul Muthuraman',
   role: 'Super Administrator',
-  avatar: 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+  avatar: '',
   password_tray: 'admin123',
   created_at: '2026-01-10T10:00:00Z',
 };

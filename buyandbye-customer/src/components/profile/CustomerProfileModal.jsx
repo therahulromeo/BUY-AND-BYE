@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useStore } from '../../context/StoreContext';
 import { useToast } from '../../context/ToastContext';
 import {
@@ -28,6 +28,7 @@ import {
 } from 'lucide-react';
 import '../../styles/cart.css';
 import { orderService } from '../../services/orderService';
+import CuteAIRobot from '../common/CuteAIRobot';
 
 export default function CustomerProfileModal() {
   const {
@@ -52,6 +53,9 @@ export default function CustomerProfileModal() {
   const [otpSent, setOtpSent] = useState(false);
   const [devOtp, setDevOtp] = useState('');
   const [sendingOtp, setSendingOtp] = useState(false);
+  const [loginEmailError, setLoginEmailError] = useState('');
+  const [registerEmailError, setRegisterEmailError] = useState('');
+  const [registerPhoneError, setRegisterPhoneError] = useState('');
   const [verifyingOtp, setVerifyingOtp] = useState(false);
   const [resendTimer, setResendTimer] = useState(0);
 
@@ -185,11 +189,24 @@ export default function CustomerProfileModal() {
     }
 
     setSendingOtp(true);
+    setLoginEmailError('');
     setOtpAttempts(0);
     setRemainingAttempts(3);
     setMaxAttemptsReached(false);
     setOtpCode('');
     try {
+      // When logging in, ensure the email is already registered
+      if (authMode === 'login' && !overrideEmail) {
+        const dupRes = await orderService.checkDuplicateAccount(targetEmail, '');
+        if (!dupRes?.data?.alreadyRegistered) {
+          showToast('Email not registered with any accounts', 'warning');
+          setNewData((prev) => ({ ...prev, email: targetEmail }));
+          setAuthMode('register');
+          resetOtpFlowState();
+          return;
+        }
+      }
+
       const res = await orderService.sendEmailOtp(targetEmail);
       if (res?.success && res.data?.success) {
         if (authMode === 'login' || overrideEmail) {
@@ -232,9 +249,10 @@ export default function CustomerProfileModal() {
     e.preventDefault();
     const cleanName = (newData.name || '').trim();
     const cleanEmail = (newData.email || '').trim().toLowerCase();
+    const cleanPhone = (newData.phone || '').replace(/\D/g, '').slice(-10);
 
-    if (!cleanName || !cleanEmail) {
-      showToast('Please enter your Full Name and Email ID', 'warning');
+    if (!cleanName || !cleanEmail || !cleanPhone) {
+      showToast('Please enter your Full Name, Email ID, and Phone Number', 'warning');
       return;
     }
 
@@ -244,20 +262,30 @@ export default function CustomerProfileModal() {
       return;
     }
 
+    if (cleanPhone.length !== 10) {
+      showToast('Please enter a valid 10-digit phone number', 'warning');
+      return;
+    }
+
     setCheckingDuplicate(true);
+    setRegisterEmailError('');
+    setRegisterPhoneError('');
+    setDuplicateWarning('');
     try {
-      // 1. Check whether Email ID is already present in Database
-      const dupRes = await orderService.checkDuplicateAccount(cleanEmail, '');
+      // 1. Check whether Email ID or Phone Number is already present in Database
+      const dupRes = await orderService.checkDuplicateAccount(cleanEmail, cleanPhone);
 
       if (dupRes?.success && dupRes.data?.alreadyRegistered) {
-        // Yes, present in database! Do NOT allow user to create a new account
-        setDuplicateWarning(' Email already registered with another account ');
+        if (dupRes.data.matchedBy === 'phone') {
+          setRegisterPhoneError('This Phone number is already registered with another account');
+        } else {
+          setRegisterEmailError('This Mail id is already registered with another account');
+        }
         setDuplicateDetails({
           email: dupRes.data.registeredEmail || cleanEmail,
-          phone: dupRes.data.registeredPhone || '',
+          phone: dupRes.data.registeredPhone || cleanPhone,
           matchedBy: dupRes.data.matchedBy,
         });
-        showToast(' Email already registered with another account ', 'warning');
         return;
       }
 
@@ -301,7 +329,7 @@ export default function CustomerProfileModal() {
           } else {
             const created = {
               name: newData.name.trim(),
-              phone: '',
+              phone: (newData.phone || '').replace(/\D/g, '').slice(-10),
               email: targetEmail,
               street: '',
               apartment: '',
@@ -315,7 +343,7 @@ export default function CustomerProfileModal() {
             await saveCustomerProfile(created);
             showToast(`Welcome to BUY & BYE, ${created.name}! Your account has been created.`, 'success');
           }
-          setNewData({ name: '', email: '' });
+          setNewData({ name: '', email: '', phone: '' });
           setLoginEmail('');
           resetOtpFlowState();
         } else if (!res.data.isNewUser && res.data.customer) {
@@ -426,13 +454,21 @@ export default function CustomerProfileModal() {
   };
 
   return (
-    <div className="modal-overlay" onClick={() => setProfileModalOpen(false)}>
+    <div style={{ minHeight: '80vh', background: '#F8FAFC', padding: '2rem 1.5rem' }}>
       <div
-        className="modal-card animate-scale-up"
-        style={{ maxWidth: '580px', width: '92%', maxHeight: '90vh', overflowY: 'auto' }}
-        onClick={(e) => e.stopPropagation()}
+        style={{
+          maxWidth: '760px',
+          width: '100%',
+          margin: '0 auto',
+          background: '#FFFFFF',
+          borderRadius: '16px',
+          border: '1px solid var(--border-light)',
+          boxShadow: '0 4px 20px rgba(0, 0, 0, 0.05)',
+          overflow: 'hidden',
+          position: 'relative',
+        }}
       >
-        {/* Modal Header */}
+        {/* Page Header */}
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem' }}>
             <div
@@ -459,13 +495,18 @@ export default function CustomerProfileModal() {
             </div>
           </div>
 
-          <button
-            className="drawer-close-btn"
-            onClick={() => setProfileModalOpen(false)}
-            title="Close Profile"
-          >
-            <X size={18} />
-          </button>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem' }}>
+            <div title="Buy & Bye Assistant" style={{ opacity: 0.75, display: 'flex', alignItems: 'center' }}>
+              <CuteAIRobot size={34} variant="wave" />
+            </div>
+            <button
+              className="drawer-close-btn"
+              onClick={() => setProfileModalOpen(false)}
+              title="Close Profile"
+            >
+              <X size={18} />
+            </button>
+          </div>
         </div>
 
         {/* Modal Body */}
@@ -756,6 +797,35 @@ export default function CustomerProfileModal() {
               ) : (
                 /* READ-ONLY SAVED DETAILS */
                 <div>
+                  {/* Account Credentials (Email & Phone from Sign Up) */}
+                  <div
+                    style={{
+                      border: '1.5px solid var(--primary-200)',
+                      borderRadius: '12px',
+                      padding: '1.25rem',
+                      background: 'var(--primary-50)',
+                      marginBottom: '1rem',
+                    }}
+                  >
+                    <div style={{ fontWeight: 800, fontSize: '0.9rem', color: 'var(--primary-900)', textTransform: 'uppercase', marginBottom: '0.75rem' }}>
+                      Account Credentials
+                    </div>
+                    <div className="profile-form-grid-2" style={{ gap: '1rem', fontSize: '0.875rem' }}>
+                      <div>
+                        <div style={{ color: 'var(--dark-500)', fontSize: '0.75rem', fontWeight: 600 }}>Registered Email ID</div>
+                        <div style={{ fontWeight: 800, color: 'var(--dark-900)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <Mail size={14} color="var(--primary-600)" /> {customerProfile.email || '—'}
+                        </div>
+                      </div>
+                      <div>
+                        <div style={{ color: 'var(--dark-500)', fontSize: '0.75rem', fontWeight: 600 }}>Registered Phone Number</div>
+                        <div style={{ fontWeight: 800, color: 'var(--primary-700)', marginTop: '2px', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                          <Phone size={14} color="var(--primary-600)" /> {customerProfile.phone ? `+91 ${customerProfile.phone}` : '—'}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Contact Information */}
                   <div
                     style={{
@@ -958,7 +1028,7 @@ export default function CustomerProfileModal() {
                       className="btn btn-outline btn-sm"
                       onClick={handleChangeEmail}
                     >
-                      Back to Sign In
+                      Back to Log In
                     </button>
                     <button
                       type="submit"
@@ -1008,7 +1078,7 @@ export default function CustomerProfileModal() {
                       gap: '8px',
                     }}
                   >
-                    <LogIn size={16} /> Sign In
+                    <LogIn size={16} /> Log In
                   </button>
                   <button
                     type="button"
@@ -1178,10 +1248,43 @@ export default function CustomerProfileModal() {
                                 required
                                 placeholder="e.g. rahul@example.com"
                                 value={newData.email}
-                                onChange={handleNewChange}
+                                onChange={(e) => {
+                                  handleNewChange(e);
+                                  if (registerEmailError) setRegisterEmailError('');
+                                }}
                                 className="form-input"
                                 style={{ padding: '0.65rem 0.85rem', fontSize: '0.9rem' }}
                               />
+                              {registerEmailError && (
+                                <div style={{ marginTop: '6px', fontSize: '0.8rem', fontWeight: 600, color: '#DC2626' }}>
+                                  {registerEmailError}
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="form-group" style={{ marginTop: '0.85rem' }}>
+                              <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700, display: 'flex', alignItems: 'center', gap: '6px' }}>
+                                <Phone size={14} color="var(--primary-600)" /> Phone Number *
+                              </label>
+                              <input
+                                type="tel"
+                                name="phone"
+                                required
+                                maxLength={15}
+                                placeholder="e.g. 9876543210"
+                                value={newData.phone || ''}
+                                onChange={(e) => {
+                                  handleNewChange(e);
+                                  if (registerPhoneError) setRegisterPhoneError('');
+                                }}
+                                className="form-input"
+                                style={{ padding: '0.65rem 0.85rem', fontSize: '0.9rem' }}
+                              />
+                              {registerPhoneError && (
+                                <div style={{ marginTop: '6px', fontSize: '0.8rem', fontWeight: 600, color: '#DC2626' }}>
+                                  {registerPhoneError}
+                                </div>
+                              )}
                             </div>
                           </div>
 
@@ -1230,7 +1333,7 @@ export default function CustomerProfileModal() {
                                 textDecoration: 'underline',
                               }}
                             >
-                              Sign In with OTP
+                              Log In with OTP
                             </button>
                           </div>
                         </form>
@@ -1317,10 +1420,25 @@ export default function CustomerProfileModal() {
                               autoFocus
                               placeholder="e.g. rahul@example.com or your.name@gmail.com"
                               value={loginEmail}
-                              onChange={(e) => setLoginEmail(e.target.value)}
+                              onChange={(e) => {
+                                setLoginEmail(e.target.value);
+                                if (loginEmailError) setLoginEmailError('');
+                              }}
                               className="form-input"
                               style={{ padding: '0.75rem 0.95rem', fontSize: '0.95rem' }}
                             />
+                            {loginEmailError && (
+                              <div
+                                style={{
+                                  marginTop: '6px',
+                                  fontSize: '0.8rem',
+                                  fontWeight: 600,
+                                  color: '#DC2626',
+                                }}
+                              >
+                                {loginEmailError}
+                              </div>
+                            )}
                           </div>
 
                           <button

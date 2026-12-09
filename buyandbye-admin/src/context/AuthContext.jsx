@@ -1,6 +1,5 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { authService } from '../services/authService';
-import { initializeStorage } from '../services/storage';
 
 const AuthContext = createContext(null);
 
@@ -10,8 +9,8 @@ export const AuthProvider = ({ children }) => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Ensure mock databases are seeded on app load
-    initializeStorage();
+    // Clear any legacy stored admin accounts from previous builds
+    localStorage.removeItem('buyandbye_admin');
 
     const storedToken = localStorage.getItem('buyandbye_token');
     const storedAdmin = authService.getCurrentUser();
@@ -23,26 +22,12 @@ export const AuthProvider = ({ children }) => {
     setLoading(false);
   }, []);
 
-  const login = async (username, password, rememberMe) => {
-    const result = await authService.login(username, password, rememberMe);
-    setAdmin(result.admin);
-    setToken(result.token);
-    return result;
+  const sendAdminOtp = async (visitorName) => {
+    return await authService.sendAdminOtp(visitorName);
   };
 
-  const register = async (userData) => {
-    const result = await authService.register(userData);
-    setAdmin(result.admin);
-    setToken(result.token);
-    return result;
-  };
-
-  const sendAdminOtp = async (identifier) => {
-    return await authService.sendAdminOtp(identifier);
-  };
-
-  const verifyAdminOtp = async (identifier, otp, rememberMe) => {
-    const result = await authService.verifyAdminOtp(identifier, otp, rememberMe);
+  const verifyAdminOtp = async (visitorName, otp) => {
+    const result = await authService.verifyAdminOtp(visitorName, otp);
     setAdmin(result.admin);
     setToken(result.token);
     return result;
@@ -67,8 +52,6 @@ export const AuthProvider = ({ children }) => {
         token,
         isAuthenticated: !!token,
         loading,
-        login,
-        register,
         sendAdminOtp,
         verifyAdminOtp,
         logout,

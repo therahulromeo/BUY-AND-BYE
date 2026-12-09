@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useToast } from '../../context/ToastContext';
+import AdminAvatar from '../common/AdminAvatar';
 
 const Sidebar = ({
   collapsed,
@@ -282,17 +283,13 @@ const Sidebar = ({
               justifyContent: collapsed ? 'center' : 'flex-start',
             }}
           >
-            <img
-              src={admin?.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80'}
+            <AdminAvatar
+              src={admin?.avatar}
               alt={admin?.name || 'Admin'}
-              style={{
-                width: '32px',
-                height: '32px',
-                borderRadius: '50%',
-                objectFit: 'cover',
-                border: '1.5px solid #3b82f6',
-                flexShrink: 0,
-              }}
+              size={32}
+              border="1.5px solid #3b82f6"
+              bgColor="#1e293b"
+              iconColor="#94a3b8"
             />
             {!collapsed && (
               <div style={{ overflow: 'hidden', lineHeight: 1.2 }}>

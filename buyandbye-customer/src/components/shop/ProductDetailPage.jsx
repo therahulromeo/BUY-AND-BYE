@@ -674,6 +674,34 @@ export default function ProductDetailPage({ product, onBack }) {
               >
                 <Heart size={22} fill={isFavorited ? '#EF4444' : 'none'} color={isFavorited ? '#EF4444' : 'currentColor'} />
               </button>
+              <button
+                type="button"
+                className="btn btn-outline btn-icon pdp-wishlist-btn"
+                onClick={async () => {
+                  const shareUrl = window.location.href;
+                  if (navigator.share) {
+                    try {
+                      await navigator.share({
+                        title: product.product_name || 'BUY & BYE Product',
+                        text: `Check out ${product.product_name || 'this product'} on BUY & BYE`,
+                        url: shareUrl,
+                      });
+                      return;
+                    } catch {
+                      // Fall back to clipboard if share cancelled/unsupported
+                    }
+                  }
+                  try {
+                    await navigator.clipboard.writeText(shareUrl);
+                    showToast('Product link copied to clipboard!', 'success');
+                  } catch {
+                    showToast('Unable to copy link', 'error');
+                  }
+                }}
+                title="Share Product"
+              >
+                <Share2 size={20} />
+              </button>
             </div>
 
             {/* Delivery Pincode Checker */}

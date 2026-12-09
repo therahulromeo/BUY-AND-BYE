@@ -10,7 +10,7 @@ import React from 'react';
  * - 'approve' : Giving a cheerful thumbs-up (Product Detail match badge)
  * - 'running' : Sprinting forward with pumping arms & legs (AI Stylist loading backdrop)
  */
-export default function CuteAIRobot({ size = 36, variant = 'wave', className = '', style = {} }) {
+export default function CuteAIRobot({ size = 36, variant = 'wave', headOnly = false, className = '', style = {} }) {
   const isWave = variant === 'wave';
   const isStylist = variant === 'stylist';
   const isTalking = variant === 'talking';
@@ -34,7 +34,7 @@ export default function CuteAIRobot({ size = 36, variant = 'wave', className = '
     <svg
       width={size}
       height={size}
-      viewBox="0 0 116 104"
+      viewBox={headOnly ? '18 4 80 72' : '0 0 116 104'}
       fill="none"
       xmlns="http://www.w3.org/2000/svg"
       className={className}
@@ -59,60 +59,60 @@ export default function CuteAIRobot({ size = 36, variant = 'wave', className = '
         />
         <circle cx="58" cy="10" r="2.5" fill="#FEF08A" />
 
-        {/* Left Arm */}
-        {isRunning ? (
-          <g className="cute-bot-run-arm-l">
-            <path d="M 41 78 Q 28 73 25 83" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            <circle cx="25" cy="84" r="3.8" fill="#F59E0B" />
-          </g>
-        ) : isThinking ? (
-          /* Hand resting thoughtfully near chin */
-          <g>
-            <path d="M 40 78 Q 27 72 37 61" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            <circle cx="38" cy="60" r="4.2" fill="#F59E0B" />
-          </g>
-        ) : (
-          <g>
-            <path d="M 40 78 Q 29 82 28 89" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            <circle cx="28" cy="89" r="3.8" fill="#F59E0B" />
-          </g>
-        )}
+        {/* Left Arm & Right Arm (hidden when headOnly) */}
+        {!headOnly && (
+          <>
+            {isRunning ? (
+              <g className="cute-bot-run-arm-l">
+                <path d="M 41 78 Q 28 73 25 83" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="25" cy="84" r="3.8" fill="#F59E0B" />
+              </g>
+            ) : isThinking ? (
+              <g>
+                <path d="M 40 78 Q 27 72 37 61" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="38" cy="60" r="4.2" fill="#F59E0B" />
+              </g>
+            ) : (
+              <g>
+                <path d="M 40 78 Q 29 82 28 89" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="28" cy="89" r="3.8" fill="#F59E0B" />
+              </g>
+            )}
 
-        {/* Right Arm (Pose depends on action variant) */}
-        {isRunning && (
-          <g className="cute-bot-run-arm-r">
-            <path d="M 75 78 Q 89 72 93 82" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            <circle cx="93" cy="83" r="3.8" fill="#F59E0B" />
-          </g>
-        )}
+            {isRunning && (
+              <g className="cute-bot-run-arm-r">
+                <path d="M 75 78 Q 89 72 93 82" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="93" cy="83" r="3.8" fill="#F59E0B" />
+              </g>
+            )}
 
-        {isWave && (
-          <g className="cute-bot-wave-arm">
-            <path d="M 76 78 Q 92 64 96 43" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            <circle cx="96" cy="41" r="4.6" fill="#F59E0B" />
-            <path d="M 103 33 Q 107 37 104 42" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" fill="none" />
-          </g>
-        )}
+            {isWave && (
+              <g className="cute-bot-wave-arm">
+                <path d="M 76 78 Q 92 64 96 43" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="96" cy="41" r="4.6" fill="#F59E0B" />
+                <path d="M 103 33 Q 107 37 104 42" stroke="#F59E0B" strokeWidth="2" strokeLinecap="round" fill="none" />
+              </g>
+            )}
 
-        {isApprove && (
-          <g className="cute-bot-thumbs-up">
-            <path d="M 76 78 Q 91 72 95 57" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            {/* Fist + Thumb pointing up */}
-            <rect x="90" y="51" width="10" height="9" rx="3.5" fill="#F59E0B" />
-            <rect x="92.5" y="41" width="5" height="12" rx="2.5" fill="#FDE047" stroke="#D97706" strokeWidth="1" />
-            {/* Emerald approval sparkle */}
-            <path
-              d="M 105 38 L 106.5 42 L 110.5 43.5 L 106.5 45 L 105 49 L 103.5 45 L 99.5 43.5 L 103.5 42 Z"
-              fill="#10B981"
-            />
-          </g>
-        )}
+            {isApprove && (
+              <g className="cute-bot-thumbs-up">
+                <path d="M 76 78 Q 91 72 95 57" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <rect x="90" y="51" width="10" height="9" rx="3.5" fill="#F59E0B" />
+                <rect x="92.5" y="41" width="5" height="12" rx="2.5" fill="#FDE047" stroke="#D97706" strokeWidth="1" />
+                <path
+                  d="M 105 38 L 106.5 42 L 110.5 43.5 L 106.5 45 L 105 49 L 103.5 45 L 99.5 43.5 L 103.5 42 Z"
+                  fill="#10B981"
+                />
+              </g>
+            )}
 
-        {!isWave && !isApprove && !isRunning && (
-          <g>
-            <path d="M 76 78 Q 87 82 88 89" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
-            <circle cx="88" cy="89" r="3.8" fill="#F59E0B" />
-          </g>
+            {!isWave && !isApprove && !isRunning && (
+              <g>
+                <path d="M 76 78 Q 87 82 88 89" stroke="#1D4ED8" strokeWidth="6" strokeLinecap="round" fill="none" />
+                <circle cx="88" cy="89" r="3.8" fill="#F59E0B" />
+              </g>
+            )}
+          </>
         )}
 
         {/* Head (Rounded Cobalt Blue) */}
@@ -188,31 +188,35 @@ export default function CuteAIRobot({ size = 36, variant = 'wave', className = '
           />
         )}
 
-        {/* Gentleman Golden Bowtie */}
-        <path d="M 49 75 L 58 71 L 49 67 Z" fill="#F59E0B" />
-        <path d="M 67 75 L 58 71 L 67 67 Z" fill="#F59E0B" />
-        <circle cx="58" cy="71" r="3" fill="#D97706" />
+        {!headOnly && (
+          <>
+            {/* Gentleman Golden Bowtie */}
+            <path d="M 49 75 L 58 71 L 49 67 Z" fill="#F59E0B" />
+            <path d="M 67 75 L 58 71 L 67 67 Z" fill="#F59E0B" />
+            <circle cx="58" cy="71" r="3" fill="#D97706" />
 
-        {/* Robot Torso */}
-        <path
-          d="M 44 77 C 44 75, 48 74, 58 74 C 68 74, 72 75, 72 77 L 76 89 C 76 91, 74 93, 70 93 L 46 93 C 42 93, 40 91, 40 89 Z"
-          fill="#1D4ED8"
-        />
-        <rect x="52" y="80" width="12" height="6" rx="2" fill="#2563EB" />
-        <circle cx="58" cy="83" r="1.5" fill="#F59E0B" />
+            {/* Robot Torso */}
+            <path
+              d="M 44 77 C 44 75, 48 74, 58 74 C 68 74, 72 75, 72 77 L 76 89 C 76 91, 74 93, 70 93 L 46 93 C 42 93, 40 91, 40 89 Z"
+              fill="#1D4ED8"
+            />
+            <rect x="52" y="80" width="12" height="6" rx="2" fill="#2563EB" />
+            <circle cx="58" cy="83" r="1.5" fill="#F59E0B" />
 
-        {/* Running Legs & Sneakers for 'running' variant */}
-        {isRunning && (
-          <g>
-            <g className="cute-bot-run-leg-l">
-              <path d="M 49 93 L 44 100" stroke="#1D4ED8" strokeWidth="5.5" strokeLinecap="round" />
-              <ellipse cx="42" cy="101" rx="5.5" ry="3" fill="#F59E0B" />
-            </g>
-            <g className="cute-bot-run-leg-r">
-              <path d="M 67 93 L 72 100" stroke="#1D4ED8" strokeWidth="5.5" strokeLinecap="round" />
-              <ellipse cx="74" cy="101" rx="5.5" ry="3" fill="#F59E0B" />
-            </g>
-          </g>
+            {/* Running Legs & Sneakers for 'running' variant */}
+            {isRunning && (
+              <g>
+                <g className="cute-bot-run-leg-l">
+                  <path d="M 49 93 L 44 100" stroke="#1D4ED8" strokeWidth="5.5" strokeLinecap="round" />
+                  <ellipse cx="42" cy="101" rx="5.5" ry="3" fill="#F59E0B" />
+                </g>
+                <g className="cute-bot-run-leg-r">
+                  <path d="M 67 93 L 72 100" stroke="#1D4ED8" strokeWidth="5.5" strokeLinecap="round" />
+                  <ellipse cx="74" cy="101" rx="5.5" ry="3" fill="#F59E0B" />
+                </g>
+              </g>
+            )}
+          </>
         )}
       </g>
 

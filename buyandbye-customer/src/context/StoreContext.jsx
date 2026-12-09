@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useToast } from './ToastContext';
 import { productService } from '../services/productService';
 import { orderService, matchesUserProfile } from '../services/orderService';
@@ -8,6 +9,7 @@ const StoreContext = createContext();
 
 export function StoreProvider({ children }) {
   const { showToast } = useToast();
+  const navigate = useNavigate();
 
   // Catalog State
   const [products, setProducts] = useState([]);
@@ -42,16 +44,45 @@ export function StoreProvider({ children }) {
   const [sortBy, setSortBy] = useState('popularity');
   const [maxPrice, setMaxPrice] = useState(Infinity);
 
-  // Modal / Drawer / Page States
+  // Modal / Drawer / Page States (backed by URL routes)
   const [cartOpen, setCartOpen] = useState(false);
   const [wishlistOpen, setWishlistOpen] = useState(false);
-  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [checkoutOpenState, setCheckoutOpenState] = useState(false);
   const [trackingOpen, setTrackingOpen] = useState(false);
-  const [orderHistoryPageOpen, setOrderHistoryPageOpen] = useState(false);
+  const [orderHistoryPageOpenState, setOrderHistoryPageOpenState] = useState(false);
   const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
   const [quickViewProduct, setQuickViewProduct] = useState(null);
-  const [selectedProduct, setSelectedProduct] = useState(null);
-  const [aiStylistOpen, setAiStylistOpen] = useState(false);
+  const [selectedProductState, setSelectedProductState] = useState(null);
+  const [aiStylistOpenState, setAiStylistOpenState] = useState(false);
+
+  const setCheckoutOpen = useCallback((val) => {
+    setCheckoutOpenState(val);
+    navigate(val ? '/checkout' : '/');
+  }, [navigate]);
+
+  const setOrderHistoryPageOpen = useCallback((val) => {
+    setOrderHistoryPageOpenState(val);
+    navigate(val ? '/orders' : '/');
+  }, [navigate]);
+
+  const setAiStylistOpen = useCallback((val) => {
+    setAiStylistOpenState(val);
+    navigate(val ? '/ai-stylist' : '/');
+  }, [navigate]);
+
+  const setSelectedProduct = useCallback((product) => {
+    setSelectedProductState(product);
+    if (product && product.product_id) {
+      navigate(`/product/${product.product_id}`);
+    } else {
+      navigate('/');
+    }
+  }, [navigate]);
+
+  const checkoutOpen = checkoutOpenState;
+  const orderHistoryPageOpen = orderHistoryPageOpenState;
+  const selectedProduct = selectedProductState;
+  const aiStylistOpen = aiStylistOpenState;
 
   const openProductDetailPage = useCallback((prod) => {
     setSelectedProduct(prod);
@@ -91,7 +122,12 @@ export function StoreProvider({ children }) {
     return orderService.getLastOrder();
   });
 
-  const [profileModalOpen, setProfileModalOpen] = useState(false);
+  const [profileModalOpenState, setProfileModalOpenState] = useState(false);
+  const profileModalOpen = profileModalOpenState;
+  const setProfileModalOpen = useCallback((val) => {
+    setProfileModalOpenState(val);
+    navigate(val ? '/profile' : '/');
+  }, [navigate]);
 
   // Reload orders strictly for the active user
   const refreshOrders = useCallback(async (targetProfile = customerProfile) => {
@@ -109,8 +145,17 @@ export function StoreProvider({ children }) {
 
   const saveCustomerProfile = useCallback(async (profileData) => {
     setCustomerProfile(profileData);
+    setOrders([]);
+    setLastPlacedOrder(null);
+    const emailKey = (profileData?.email || '').trim().toLowerCase();
     try {
       localStorage.setItem('buyandbye_customer_profile', JSON.stringify(profileData));
+      if (emailKey) {
+        const savedWishlist = localStorage.getItem(`buyandbye_wishlist_${emailKey}`);
+        setWishlist(savedWishlist ? JSON.parse(savedWishlist) : []);
+        const savedCart = localStorage.getItem(`buyandbye_cart_${emailKey}`);
+        setCart(savedCart ? JSON.parse(savedCart) : []);
+      }
     } catch (e) {
       console.warn('Profile persist error:', e);
     }
@@ -149,12 +194,28 @@ export function StoreProvider({ children }) {
   const clearCustomerProfile = useCallback(() => {
     setCustomerProfile(null);
     setOrders([]);
+    setLastPlacedOrder(null);
+    setWishlist([]);
+    setCart([]);
+    setWishlistOpen(false);
+    setCartOpen(false);
+    setProfileModalOpenState(false);
+    setAiStylistOpenState(false);
+    setOrderHistoryPageOpenState(false);
+    setCheckoutOpenState(false);
+    setSelectedProductState(null);
+    navigate('/');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
     try {
       localStorage.removeItem('buyandbye_customer_profile');
+      localStorage.removeItem('buyandbye_last_order');
+      localStorage.removeItem('buyandbye_orders');
+      localStorage.removeItem('buyandbye_customer_wishlist');
+      localStorage.removeItem('buyandbye_customer_cart');
     } catch (e) {
       console.warn('Profile clear error:', e);
     }
-  }, []);
+  }, [navigate]);
 
   useEffect(() => {
     refreshOrders(customerProfile);
@@ -163,25 +224,28 @@ export function StoreProvider({ children }) {
   // Open Dedicated Order History Page (Where tracking is present right below every order)
   const openOrderHistory = useCallback((orderId = null) => {
     refreshOrders();
-    setCheckoutOpen(false);
-    setAiStylistOpen(false);
-    setSelectedProduct(null);
-    setOrderHistoryPageOpen(true);
+    setCheckoutOpenState(false);
+    setAiStylistOpenState(false);
+    setSelectedProductState(null);
+    setOrderHistoryPageOpenState(true);
+    navigate('/orders');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, [refreshOrders]);
+  }, [refreshOrders, navigate]);
 
   // Global Reset to Home: no matter where the customer is, clicking logo brings them to homepage
   const resetToHome = useCallback(() => {
-    setAiStylistOpen(false);
-    setSelectedProduct(null);
-    setCheckoutOpen(false);
-    setOrderHistoryPageOpen(false);
+    setAiStylistOpenState(false);
+    setSelectedProductState(null);
+    setCheckoutOpenState(false);
+    setOrderHistoryPageOpenState(false);
+    setProfileModalOpenState(false);
     setCartOpen(false);
     setWishlistOpen(false);
     setSelectedCategory('all');
     setSearchQuery('');
+    navigate('/');
     window.scrollTo({ top: 0, behavior: 'smooth' });
-  }, []);
+  }, [navigate]);
 
   // Track Order Directly: navigates to Order History page where live tracking is below each order
   const trackOrderDirectly = useCallback((order) => {
@@ -207,14 +271,18 @@ export function StoreProvider({ children }) {
     }
   }, [cart]);
 
-  // Sync Wishlist to localStorage
+  // Sync Wishlist to localStorage (per-account when logged in)
   useEffect(() => {
     try {
       localStorage.setItem('buyandbye_customer_wishlist', JSON.stringify(wishlist));
+      const emailKey = (customerProfile?.email || '').trim().toLowerCase();
+      if (emailKey) {
+        localStorage.setItem(`buyandbye_wishlist_${emailKey}`, JSON.stringify(wishlist));
+      }
     } catch (e) {
       console.warn('Wishlist persist error', e);
     }
-  }, [wishlist]);
+  }, [wishlist, customerProfile]);
 
   // Initial Data Fetch
   useEffect(() => {

@@ -151,7 +151,7 @@ const Products = () => {
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useState(12);
 
   // Modals state
   const [formModalOpen, setFormModalOpen] = useState(false);
@@ -807,273 +807,109 @@ const Products = () => {
           />
         ) : (
           <>
-            <div className="table-responsive">
-              <table className="admin-table">
-                <thead>
-                  <tr>
-                    <th>Product</th>
-                    <th>SKU</th>
-                    <th>Category</th>
-                    <th>Price</th>
-                    <th>Stock</th>
-                    <th>Status</th>
-                    <th style={{ textAlign: 'right' }}>Actions</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {paginatedProducts.map((p) => {
-                    const stockInfo = getStockStatus(p.stock, p.min_stock);
-                    return (
-                      <tr key={p.product_id}>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--spacing-3)' }}>
-                            <img
-                              src={p.image}
-                              alt={p.product_name}
-                              style={{
-                                width: '42px',
-                                height: '42px',
-                                borderRadius: 'var(--radius-md)',
-                                objectFit: 'cover',
-                                border: '1px solid var(--color-border-light)',
-                                backgroundColor: 'var(--color-bg-subtle)',
-                              }}
-                            />
-                            <div>
-                              <div
-                                style={{
-                                  fontWeight: 600,
-                                  color: 'var(--color-text-primary)',
-                                  cursor: 'pointer',
-                                }}
-                                onClick={() => setViewProductModal(p)}
-                              >
-                                {p.product_name}
-                              </div>
-                              <div
-                                style={{
-                                  fontSize: 'var(--font-size-xs)',
-                                  color: 'var(--color-text-muted)',
-                                  maxWidth: '260px',
-                                  whiteSpace: 'nowrap',
-                                  overflow: 'hidden',
-                                  textOverflow: 'ellipsis',
-                                }}
-                              >
-                                {p.descriptions || 'No description provided'}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td>
-                          <code
-                            style={{
-                              fontFamily: 'var(--font-family-mono)',
-                              fontSize: '0.75rem',
-                              backgroundColor: 'var(--color-bg-subtle)',
-                              padding: '2px 6px',
-                              borderRadius: '4px',
-                              color: 'var(--color-text-secondary)',
-                            }}
-                          >
-                            {p.sku || `BNB-PRD-${p.product_id}`}
-                          </code>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
-                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                              <span
-                                style={{
-                                  fontSize: 'var(--font-size-xs)',
-                                  fontWeight: 600,
-                                  color: 'var(--color-text-primary)',
-                                }}
-                              >
-                                {p.base || p.category_name || 'Shirt'}
-                              </span>
-                              <span
-                                style={{
-                                  fontSize: '0.6875rem',
-                                  padding: '1px 6px',
-                                  borderRadius: '4px',
-                                  backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                                  color: 'var(--color-primary, #2563eb)',
-                                  fontWeight: 600,
-                                }}
-                              >
-                                ID: {p.category_id || p.parent_category_id || 1}
-                              </span>
-                            </div>
+            <div className="admin-products-grid">
+              {paginatedProducts.map((p) => {
+                const stockInfo = getStockStatus(p.stock, p.min_stock);
+                return (
+                  <div
+                    key={p.product_id}
+                    className="admin-product-card"
+                    onClick={() => setViewProductModal(p)}
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        setViewProductModal(p);
+                      }
+                    }}
+                    title="Click to view full product details"
+                  >
+                    <div className="admin-product-img-wrap">
+                      <img
+                        src={p.image}
+                        alt={p.product_name}
+                        className="admin-product-img"
+                      />
+                      <div className="admin-product-badges-top-left">
+                        <Badge variant={stockInfo.variant}>{stockInfo.label}</Badge>
+                      </div>
+                      {p.caption && (
+                        <div className="admin-product-badges-top-right">
+                          <Badge variant="info">{p.caption}</Badge>
+                        </div>
+                      )}
+                    </div>
 
-                            {p.type && (
-                              <div
-                                style={{
-                                  fontSize: '0.75rem',
-                                  color: 'var(--color-text-secondary)',
-                                  display: 'flex',
-                                  alignItems: 'center',
-                                  gap: '4px',
-                                }}
-                              >
-                                <span style={{ color: 'var(--color-text-muted)' }}>{p.base || 'Shirt'}</span>
-                                <span style={{ color: 'var(--color-text-subtle)' }}>➔</span>
-                                <span style={{ fontWeight: 500, color: 'var(--color-text-primary)' }}>{p.type}</span>
-                                <span
-                                  style={{
-                                    fontSize: '0.625rem',
-                                    padding: '1px 5px',
-                                    borderRadius: '3px',
-                                    backgroundColor: 'rgba(16, 185, 129, 0.12)',
-                                    color: '#059669',
-                                    fontWeight: 600,
-                                  }}
-                                >
-                                  Type ID: {p.type_id || 1}
-                                </span>
-                              </div>
-                            )}
+                    <div className="admin-product-body">
+                      <div className="admin-product-category">
+                        {p.base || p.category_name || 'Shirt'}
+                        {p.type ? ` • ${p.type}` : ''}
+                      </div>
+                      <div className="admin-product-title" title={p.product_name}>
+                        {p.product_name}
+                      </div>
+                      <div className="admin-product-meta">
+                        <span className="admin-product-price">{formatCurrency(p.price)}</span>
+                        <span
+                          className="admin-product-stock"
+                          style={{
+                            color:
+                              p.stock === 0
+                                ? 'var(--color-danger)'
+                                : p.stock <= (p.min_stock || 10)
+                                ? 'var(--color-warning)'
+                                : 'var(--color-text-muted)',
+                          }}
+                        >
+                          {p.stock} in stock
+                        </span>
+                      </div>
+                    </div>
 
-                            {(p.sleeves || p.size || (p.sizes && p.sizes.length > 0)) && (
-                              <div style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)', marginTop: '2px' }}>
-                                {[
-                                  p.sleeves,
-                                  (() => {
-                                    const validSizes = (p.sizes || (p.size ? [p.size] : [])).filter((s) => {
-                                      if (p.size_stock && p.size_stock[s] !== undefined) {
-                                        return Number(p.size_stock[s]) > 0;
-                                      }
-                                      return true;
-                                    });
-                                    if (validSizes.length === 0) return '';
-                                    if (p.size_stock && Object.keys(p.size_stock).length > 0) {
-                                      return `Sizes: ${validSizes.map((s) => `${s} (${p.size_stock[s]})`).join(', ')}`;
-                                    }
-                                    return `Sizes: ${validSizes.join(', ')}`;
-                                  })(),
-                                ].filter(Boolean).join(' • ')}
-                              </div>
-                            )}
-
-                            {(p.color || (p.colors && p.colors.length > 0)) && (
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '4px', marginTop: '3px', flexWrap: 'wrap' }}>
-                                <span style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>Color:</span>
-                                {(p.colors && p.colors.length > 0 ? p.colors : [p.color]).map((colName, cIdx) => {
-                                  const preset = PRESET_COLORS.find(
-                                    (pc) => pc.name.toLowerCase() === (colName || '').toLowerCase()
-                                  );
-                                  const hex = preset ? preset.hex : '#64748b';
-                                  return (
-                                    <span
-                                      key={cIdx}
-                                      style={{
-                                        display: 'inline-flex',
-                                        alignItems: 'center',
-                                        gap: '3px',
-                                        fontSize: '0.6875rem',
-                                        fontWeight: 600,
-                                        color: 'var(--color-text-secondary)',
-                                        background: 'var(--color-bg-subtle, #f8fafc)',
-                                        padding: '1px 6px',
-                                        borderRadius: '4px',
-                                        border: '1px solid var(--color-border-light, #e2e8f0)',
-                                      }}
-                                    >
-                                      <span
-                                        style={{
-                                          width: '7px',
-                                          height: '7px',
-                                          borderRadius: '50%',
-                                          backgroundColor: hex,
-                                          border: '1px solid #cbd5e1',
-                                          display: 'inline-block',
-                                        }}
-                                      />
-                                      {colName}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-                          </div>
-                        </td>
-                        <td>
-                          <span style={{ fontWeight: 600, color: 'var(--color-text-primary)' }}>
-                            {formatCurrency(p.price)}
-                          </span>
-                          {p.cost_price && (
-                            <div style={{ fontSize: '0.6875rem', color: 'var(--color-text-subtle)' }}>
-                              Cost: {formatCurrency(p.cost_price)}
-                            </div>
-                          )}
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                            <span
-                              style={{
-                                fontWeight: 700,
-                                fontSize: 'var(--font-size-sm)',
-                                color:
-                                  p.stock === 0
-                                    ? 'var(--color-danger)'
-                                    : p.stock <= (p.min_stock || 10)
-                                    ? 'var(--color-warning)'
-                                    : 'var(--color-text-primary)',
-                              }}
-                            >
-                              {p.stock}
-                            </span>
-                            <span style={{ fontSize: '0.6875rem', color: 'var(--color-text-muted)' }}>
-                              units
-                            </span>
-                          </div>
-                        </td>
-                        <td>
-                          <Badge variant={stockInfo.variant}>{stockInfo.label}</Badge>
-                        </td>
-                        <td style={{ textAlign: 'right' }}>
-                          <div style={{ display: 'inline-flex', gap: '4px' }}>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="btn-icon"
-                              onClick={() => setViewProductModal(p)}
-                              title="View details"
-                            >
-                              <Eye size={15} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="btn-icon"
-                              onClick={() => handleOpenEditModal(p)}
-                              title="Edit product"
-                            >
-                              <Edit2 size={15} />
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="btn-icon"
-                              onClick={() => setDeleteProductTarget(p)}
-                              title="Delete product"
-                              style={{ color: 'var(--color-danger)' }}
-                            >
-                              <Trash2 size={15} />
-                            </Button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+                    <div
+                      className="admin-product-actions"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        icon={Eye}
+                        onClick={() => setViewProductModal(p)}
+                        title="View details"
+                      >
+                        Details
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        icon={Edit2}
+                        onClick={() => handleOpenEditModal(p)}
+                        title="Edit product"
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="btn-icon admin-product-delete-btn"
+                        onClick={() => setDeleteProductTarget(p)}
+                        title="Delete product"
+                      >
+                        <Trash2 size={15} />
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            <div style={{ padding: '0 var(--spacing-4)' }}>
+            <div style={{ padding: '0 var(--spacing-4)', borderTop: '1px solid var(--color-border-light)' }}>
               <Pagination
                 currentPage={currentPage}
                 totalItems={products.length}
                 pageSize={pageSize}
+                pageSizeOptions={[8, 12, 24, 48]}
                 onPageChange={(page) => setCurrentPage(page)}
                 onPageSizeChange={(size) => {
                   setPageSize(size);
@@ -1582,9 +1418,36 @@ const Products = () => {
           title="Product Details"
           size="md"
           footer={
-            <Button variant="secondary" onClick={() => setViewProductModal(null)}>
-              Close
-            </Button>
+            <div style={{ display: 'flex', justifyContent: 'space-between', width: '100%', gap: 'var(--spacing-2)' }}>
+              <Button
+                variant="danger"
+                size="sm"
+                icon={Trash2}
+                onClick={() => {
+                  const target = viewProductModal;
+                  setViewProductModal(null);
+                  setDeleteProductTarget(target);
+                }}
+              >
+                Delete
+              </Button>
+              <div style={{ display: 'flex', gap: 'var(--spacing-2)' }}>
+                <Button variant="secondary" onClick={() => setViewProductModal(null)}>
+                  Close
+                </Button>
+                <Button
+                  variant="primary"
+                  icon={Edit2}
+                  onClick={() => {
+                    const target = viewProductModal;
+                    setViewProductModal(null);
+                    handleOpenEditModal(target);
+                  }}
+                >
+                  Edit Product
+                </Button>
+              </div>
+            </div>
           }
         >
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--spacing-4)' }}>

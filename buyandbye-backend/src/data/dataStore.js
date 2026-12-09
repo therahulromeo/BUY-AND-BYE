@@ -17,6 +17,7 @@ import { getVisualShoeType } from '../services/imageClassificationService.js';
 import { saveProductImageToDisk, toPublicImageUrl } from '../utils/imageStorage.js';
 
 import Admin from '../models/Admin.js';
+import AdminLoginLog from '../models/AdminLoginLog.js';
 import Category from '../models/Category.js';
 import Product from '../models/Product.js';
 import Employee from '../models/Employee.js';
@@ -39,6 +40,8 @@ let store = {
   orders: [...INITIAL_ORDERS],
   payments: [...INITIAL_PAYMENTS],
   stockLogs: [...INITIAL_STOCK_LOGS],
+  loginLogs: [],
+  profileAdImage: '',
 };
 
 function persistLocalStore() {
@@ -67,6 +70,8 @@ export function initStore() {
         orders: loaded.orders || [...INITIAL_ORDERS],
         payments: loaded.payments || [...INITIAL_PAYMENTS],
         stockLogs: loaded.stockLogs || [...INITIAL_STOCK_LOGS],
+        loginLogs: loaded.loginLogs || [],
+        profileAdImage: loaded.profileAdImage || '',
       };
     } else {
       persistLocalStore();
@@ -140,9 +145,7 @@ export const adminStore = {
         name: data.name ? data.name.trim() : data.username.trim(),
         email: data.email ? data.email.trim() : `${data.username.trim()}@buyandbye.com`,
         role: data.role || 'Administrator',
-        avatar:
-          data.avatar ||
-          'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80',
+        avatar: data.avatar || '',
       });
       return created.toObject();
     }
@@ -159,15 +162,61 @@ export const adminStore = {
       name: data.name ? data.name.trim() : data.username.trim(),
       email: data.email ? data.email.trim() : `${data.username.trim()}@buyandbye.com`,
       role: data.role || 'Administrator',
-      avatar:
-        data.avatar ||
-        'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=150&auto=format&fit=crop&q=80',
+      avatar: data.avatar || '',
       created_at: new Date().toISOString(),
     };
 
     store.admins.push(newAdmin);
     persistLocalStore();
     return newAdmin;
+  },
+};
+
+export const loginLogStore = {
+  async create({ name, email, status = 'otp_requested', ip = '', login_at = new Date().toISOString() }) {
+    if (isMongoConnected()) {
+      const created = await AdminLoginLog.create({
+        name: (name || '').trim(),
+        email: (email || '').trim(),
+        status,
+        ip,
+        login_at: new Date(login_at),
+      });
+      return created.toObject();
+    }
+
+    const entry = {
+      id: Date.now() + Math.floor(Math.random() * 1000),
+      name: (name || '').trim(),
+      email: (email || '').trim(),
+      status,
+      ip,
+      login_at: new Date(login_at).toISOString(),
+    };
+    if (!Array.isArray(store.loginLogs)) {
+      store.loginLogs = [];
+    }
+    store.loginLogs.unshift(entry);
+    persistLocalStore();
+    return entry;
+  },
+
+  async getAll(limit = 50) {
+    if (isMongoConnected()) {
+      return await AdminLoginLog.find().sort({ login_at: -1 }).limit(limit).lean();
+    }
+    return (store.loginLogs || []).slice(0, limit);
+  },
+};
+
+export const profileAdStore = {
+  get() {
+    return store.profileAdImage || '';
+  },
+  set(image = '') {
+    store.profileAdImage = typeof image === 'string' ? image : '';
+    persistLocalStore();
+    return store.profileAdImage;
   },
 };
 
